@@ -69,6 +69,18 @@ export default function PortfolioView({ data, unit, privacy }) {
     });
     return list;
   }, [coreOnly, coreSortBy, coreSortDir]);
+  const coreTotals = useMemo(() => {
+    return coreOnly.reduce(
+      (acc, c) => ({
+        shares: acc.shares + (c.shares || 0),
+        marketValue: acc.marketValue + (c.marketValue || 0),
+        pnl: acc.pnl + (c.pnl || 0),
+        monthlyCashflow: acc.monthlyCashflow + (c.monthlyCashflow || 0),
+      }),
+      { shares: 0, marketValue: 0, pnl: 0, monthlyCashflow: 0 }
+    );
+  }, [coreOnly]);
+
   const buyList = allocations.filter((a) => a.diffPct > 1.5);
   const trimList = allocations.filter((a) => a.diffPct < -1.5);
   const holdList = allocations.filter((a) => Math.abs(a.diffPct) <= 1.5);
@@ -303,6 +315,17 @@ export default function PortfolioView({ data, unit, privacy }) {
                     </td>
                   </tr>
                 ))}
+                <tr className="font-bold border-t-2" style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-strong)' }}>
+                  <td className="py-2.5 px-1">合計 ({coreOnly.length} 檔)</td>
+                  <td className="py-2.5 text-right num-mono">{(coreTotals.shares / 1000).toFixed(1)} 張</td>
+                  <td className="py-2.5 text-right num-mono">{fmtMoney(coreTotals.marketValue, { unit, privacy })}</td>
+                  <td className="py-2.5 text-right num-mono" style={{ color: coreTotals.pnl >= 0 ? 'var(--up)' : 'var(--down)' }}>
+                    {fmtMoney(coreTotals.pnl, { unit: 'full', privacy, signed: true })}
+                  </td>
+                  <td className="py-2.5 text-right num-mono" style={{ color: 'var(--up)' }}>
+                    {fmtMoney(coreTotals.monthlyCashflow, { unit: 'full', privacy })}
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
