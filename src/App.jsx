@@ -1,0 +1,689 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  LayoutDashboard,
+  Briefcase,
+  ArrowLeftRight,
+  CalendarDays,
+  Flame,
+  Database,
+  Bell,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  ShieldAlert,
+  Lock,
+  Menu,
+  X,
+} from 'lucide-react';
+import { THEMES } from './themes';
+import { daysBetween, fmtMoney } from './utils/format';
+import OverviewView from './components/OverviewView';
+import PortfolioView from './components/PortfolioView';
+import CashflowView from './components/CashflowView';
+import DividendCalendarView from './components/DividendCalendarView';
+import FireView from './components/FireView';
+import SettingsView from './components/SettingsView';
+import StressTestModal from './components/StressTestModal';
+import DeltaAttributionModal from './components/DeltaAttributionModal';
+
+const DEFAULT_GAS_URL =
+  'https://script.google.com/macros/s/AKfycbz52Cl8Q0roiT3KAXB2k4euJh7mg997gWw-dpYvsWyLxVk2RQvwzNptxxWd1ERW_OOvYg/exec';
+
+const NAV_ITEMS = [
+  { id: 'overview', label: '總覽戰情', icon: LayoutDashboard },
+  { id: 'portfolio', label: '投資戰情', icon: Briefcase },
+  { id: 'cashflow', label: '現金流負債', icon: ArrowLeftRight },
+  { id: 'calendar', label: '除息日曆', icon: CalendarDays },
+  { id: 'fire', label: 'FIRE 與規劃', icon: Flame },
+  { id: 'settings', label: '資料中心', icon: Database },
+];
+
+const normCode = (c) => {
+  const s = String(c ?? '').trim();
+  return /^\d{2,3}$/.test(s) ? `00${s}` : s;
+};
+
+function normalizePayload(raw) {
+  const holdings = (raw.holdings || []).map((h) => ({ ...h, code: normCode(h.code) }));
+  const holdMap = Object.fromEntries(holdings.map((h) => [h.code, h]));
+  const allocations = (raw.allocations || []).map((a) => {
+    const code = normCode(a.code);
+    const h = holdMap[code];
+    return {
+      ...a,
+      code,
+      pnl: a.pnl ? a.pnl : h ? h.cumPnl : 0,
+      monthlyCashflow: a.monthlyCashflow || 0,
+    };
+  });
+
+  const latest = {
+    netWorth: 0,
+    totalAssets: 0,
+    cash: 0,
+    stocks: 0,
+    mutualFunds: 0,
+    insurance: 0,
+    dcaAccount: 0,
+    totalLiabilities: 0,
+    mortgage: 0,
+    personalLoan: 0,
+    managedFunds: 0,
+    pledge: 0,
+    debtRatio: 0,
+    fireRatio: 0,
+    portfolioYield: 6.82,
+    coreYield: 9.86,
+    avgLoanRate: 4.0,
+    monthlyDividend: 0,
+    monthlyExpense: 0,
+    monthlyArbitrage: 0,
+    monthlyDisposable: 0,
+    safetyMonths: 0,
+    maintenanceRatio: 186.12,
+    capitalMaintenanceRatio: 182.6,
+    yuantaMaintenanceRatio: 189.78,
+    realizedDividend: 0,
+    realizedGain: 0,
+    stockCategories: {},
+    exDividendByMonth: [],
+    fixedExpenses: {},
+    ...(raw.latest || {}),
+  };
+
+  return {
+    meta: {
+      lastSynced: '',
+      dataDate: latest.date || '',
+      taiex: { index: 36814, change: 0, changePct: 0 },
+      ...(raw.meta || {}),
+    },
+    latest,
+    previous: { ...latest, ...(raw.previous || {}) },
+    dailyDelta: {
+      netWorth: 0,
+      netWorthPct: 0,
+      totalAssets: 0,
+      cash: 0,
+      stocks: 0,
+      mutualFunds: 0,
+      totalLiabilities: 0,
+      maintenanceRatio: 0,
+      monthlyDividend: 0,
+      ...(raw.dailyDelta || {}),
+    },
+    stockSummary: {
+      todayPnl: 0,
+      todayPnlPct: 0,
+      totalMarketValue: 0,
+      totalCost: 0,
+      totalCumPnl: 0,
+      totalCumPnlPct: 0,
+      winnersCount: 0,
+      losersCount: 0,
+      totalCount: holdings.length,
+      ...(raw.stockSummary || {}),
+    },
+    holdings,
+    allocations,
+    bankAccounts: raw.bankAccounts || [],
+    debtItems: raw.debtItems || [],
+    annualRealized: raw.annualRealized || [],
+    pension: {
+      birthDate: '1984-07-22',
+      retireAge: 60,
+      retireDate: '2044-07-22',
+      labor25YearDate: '2029-07-13',
+      company25YearDate: '2033-05-01',
+      highestAvgSalary: 45800,
+      estimatedLaborMonthly: 22731,
+      pensionAccountBalance: 0,
+      estimatedPensionMonthly: 0,
+      lastUpdated: latest.date || '2026-12-11',
+      bliPortalUrl: 'https://edesk.bli.gov.tw/me/#/home',
+      ...(raw.pension || {}),
+    },
+    ctbcVip: raw.ctbcVip || null,
+    dividendCalendar: raw.dividendCalendar || { exEvents: [], payEvents: [], pendingTotal: 0 },
+    events: raw.events || [],
+    history: raw.history || [],
+  };
+}
+
+export default function App() {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem('finhub_theme');
+    return !saved || saved === 'dark' ? 'obsidian' : saved;
+  });
+  const [unit, setUnit] = useState(() => localStorage.getItem('finhub_unit') || 'wan');
+  const [privacy, setPrivacy] = useState(false);
+  const [apiUrl, setApiUrl] = useState(() => localStorage.getItem('finhub_gas_url') || DEFAULT_GAS_URL);
+  const [authToken, setAuthToken] = useState(() => localStorage.getItem('finhub_auth_token') || '');
+  const [pinInput, setPinInput] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [showStressModal, setShowStressModal] = useState(false);
+  const [showDeltaModal, setShowDeltaModal] = useState(false);
+  const [showAlerts, setShowAlerts] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('finhub_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('finhub_unit', unit);
+  }, [unit]);
+
+  const loadData = async (tokenToUse = authToken, customUrl = apiUrl, forceSync = false) => {
+    if (!tokenToUse) return false;
+    setSyncing(true);
+    setAuthError('');
+    try {
+      const sep = customUrl.includes('?') ? '&' : '?';
+      const params = [`token=${encodeURIComponent(tokenToUse)}`, `_t=${Date.now()}`];
+      if (forceSync) params.push('action=sync');
+      const fetchUrl = `${customUrl}${sep}${params.join('&')}`;
+      const res = await fetch(fetchUrl, { redirect: 'follow' });
+      const json = await res.json();
+
+      if (json && json.error === 'Unauthorized') {
+        localStorage.removeItem('finhub_auth_token');
+        setAuthToken('');
+        setData(null);
+        setAuthError('密碼錯誤，請重新輸入');
+        return false;
+      }
+
+      if (json && json.latest && json.history) {
+        localStorage.setItem('finhub_auth_token', tokenToUse);
+        setAuthToken(tokenToUse);
+        setData(normalizePayload(json));
+        return true;
+      }
+      setAuthError('雲端資料格式異常，請確認 GAS 已發布最新正式版');
+      return false;
+    } catch (err) {
+      console.error('Failed to sync from GAS:', err);
+      setAuthError('無法連線至雲端資料庫，請稍後再試或檢查網路');
+      return false;
+    } finally {
+      setLoading(false);
+      setSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (authToken) {
+      setLoading(true);
+      loadData(authToken, apiUrl, false);
+    }
+  }, []);
+
+  const handleUnlock = async (e) => {
+    e.preventDefault();
+    const cleaned = pinInput.trim();
+    if (!cleaned) {
+      setAuthError('請輸入密碼');
+      return;
+    }
+    setLoading(true);
+    const ok = await loadData(cleaned, apiUrl, false);
+    if (ok) setPinInput('');
+  };
+
+  const handleLock = () => {
+    localStorage.removeItem('finhub_auth_token');
+    setAuthToken('');
+    setData(null);
+    setPinInput('');
+    setAuthError('');
+  };
+
+  const handleSaveApiUrl = (url) => {
+    const nextUrl = url || DEFAULT_GAS_URL;
+    setApiUrl(nextUrl);
+    localStorage.setItem('finhub_gas_url', nextUrl);
+    if (authToken) loadData(authToken, nextUrl, false);
+  };
+
+  // Smart dynamic alerts
+  const alerts = useMemo(() => {
+    if (!data) return [];
+    const list = [];
+    const today = new Date();
+    const penDays = daysBetween(data.pension.lastUpdated, today);
+    if (penDays >= 90) {
+      list.push({
+        id: 'pension-stale',
+        level: 'warn',
+        title: `勞退專戶已 ${penDays} 天未更新`,
+        desc: `上次更新 ${data.pension.lastUpdated}，建議至勞保局 e 化服務更新餘額`,
+        action: () => {
+          setActiveTab('fire');
+          setShowAlerts(false);
+        },
+      });
+    }
+    const capR = data.latest.capitalMaintenanceRatio || 182.6;
+    const yuaR = data.latest.yuantaMaintenanceRatio || 189.78;
+    const actualMaint = +(((capR * 4777825) + (yuaR * 4600000)) / (4777825 + 4600000)).toFixed(1);
+    if (actualMaint < 190) {
+      list.push({
+        id: 'ratio-warn',
+        level: 'warn',
+        title: `整體質押維持率 ${actualMaint}% 接近 180% 警戒線`,
+        desc: `群益 ${capR.toFixed(1)}% / 元大 ${yuaR.toFixed(1)}%，點擊開啟大盤點位反推試算`,
+        action: () => {
+          setShowStressModal(true);
+          setShowAlerts(false);
+        },
+      });
+    } else {
+      list.push({
+        id: 'ratio-ok',
+        level: 'info',
+        title: `整體質押維持率 ${actualMaint}%（防禦充裕）`,
+        desc: `群益 ${capR.toFixed(1)}% / 元大 ${yuaR.toFixed(1)}%，點擊可隨時壓力測試`,
+        action: () => {
+          setShowStressModal(true);
+          setShowAlerts(false);
+        },
+      });
+    }
+    if (data.latest.safetyMonths < 6) {
+      list.push({
+        id: 'cash-low',
+        level: 'warn',
+        title: `現金安全緩衝偏低 (${data.latest.safetyMonths.toFixed(1)} 個月)`,
+        desc: '建議逐步補充現金水位至 6 個月以上固定支出',
+        action: () => {
+          setActiveTab('cashflow');
+          setShowAlerts(false);
+        },
+      });
+    }
+    const upcoming = (data.events || []).find((ev) => {
+      const d = daysBetween(today, ev.date);
+      return d >= 0 && d <= 365;
+    });
+    if (upcoming) {
+      const d = daysBetween(today, upcoming.date);
+      list.push({
+        id: 'upcoming-event',
+        level: 'info',
+        title: `即將到來：${upcoming.title}`,
+        desc: `${upcoming.date}（倒數 ${d} 天）`,
+        action: () => {
+          setActiveTab('fire');
+          setShowAlerts(false);
+        },
+      });
+    }
+    return list;
+  }, [data]);
+
+  // Passcode Lock Screen (Zero static personal data loaded before auth)
+  if (!data) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <div
+          className="w-full max-w-sm rounded-2xl p-6 border shadow-2xl"
+          style={{ background: 'var(--bg-card)', borderColor: 'var(--border-strong)' }}
+        >
+          <div className="flex flex-col items-center text-center mb-6">
+            <div
+              className="w-12 h-12 rounded-2xl flex items-center justify-center text-white mb-3 shadow-lg"
+              style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}
+            >
+              <Lock className="w-6 h-6" />
+            </div>
+            <h1 className="text-lg font-extrabold tracking-tight">FinHub PRO</h1>
+            <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
+              個人財務戰情中樞・請輸入密碼解鎖雲端資料
+            </p>
+          </div>
+
+          <form onSubmit={handleUnlock} className="space-y-3">
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="輸入存取密碼..."
+              disabled={loading || syncing}
+              className="w-full px-4 py-3 rounded-xl text-center text-base tracking-[0.35em] num-mono outline-none border"
+              style={{
+                background: 'var(--bg-elevated)',
+                borderColor: authError ? 'var(--up)' : 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+
+            {authError && (
+              <div className="text-xs text-center font-semibold" style={{ color: 'var(--up)' }}>
+                {authError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading || syncing}
+              className="w-full py-3 rounded-xl text-sm font-bold text-white transition hover:opacity-95 disabled:opacity-60"
+              style={{ background: 'var(--accent)' }}
+            >
+              {loading || syncing ? '驗證並同步雲端資料中...' : '解鎖進入'}
+            </button>
+          </form>
+
+          <p className="text-[11px] text-center mt-4" style={{ color: 'var(--text-muted)' }}>
+            本裝置驗證成功後將自動記住，可隨時一鍵重新鎖定
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex">
+      {/* Left Sidebar (Desktop) */}
+      <aside
+        className="hidden md:flex flex-col w-56 shrink-0 border-r p-4 justify-between sticky top-0 h-screen"
+        style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)' }}
+      >
+        <div>
+          <div className="flex items-center gap-2.5 px-2 mb-7">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-white shadow-lg"
+              style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}
+            >
+              FH
+            </div>
+            <div>
+              <div className="font-extrabold text-sm tracking-tight">FinHub PRO</div>
+              <div className="text-[10px] num-mono" style={{ color: 'var(--text-muted)' }}>
+                個人財務戰情中樞
+              </div>
+            </div>
+          </div>
+
+          <nav className="space-y-1.5">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition"
+                  style={{
+                    background: active ? 'var(--accent)' : 'transparent',
+                    color: active ? '#fff' : 'var(--text-secondary)',
+                  }}
+                >
+                  <Icon className="w-4 h-4" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom quick stress test & status */}
+        <div className="space-y-3">
+          <button
+            onClick={() => setShowStressModal(true)}
+            className="w-full rounded-xl p-3 text-left border transition hover:opacity-95"
+            style={{ background: 'var(--accent-soft)', borderColor: 'var(--border-strong)' }}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: 'var(--accent)' }}>
+              <ShieldAlert className="w-4 h-4" />
+              大盤反推壓力測試
+            </div>
+            <div className="text-[10px] mt-1" style={{ color: 'var(--text-secondary)' }}>
+              推估 180% / 167% / 140% 點位
+            </div>
+          </button>
+
+          <div className="px-2 pt-2 border-t flex items-center justify-between text-[11px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
+            <span className="flex items-center gap-1.5 num-mono" title={`完整同步時間：${data.meta.lastSynced}`}>
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              {data.meta.lastSynced ? data.meta.lastSynced.slice(5, 16) : data.meta.dataDate}
+            </span>
+            <button onClick={() => loadData(authToken, apiUrl, true)} className="hover:opacity-80" style={{ color: 'var(--text-secondary)' }} title="立即觸發中樞試算表完整同步">
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenu && (
+        <div className="fixed inset-0 z-50 bg-black/80 md:hidden" onClick={() => setMobileMenu(false)}>
+          <div
+            className="w-60 h-full p-4 flex flex-col justify-between"
+            style={{ background: 'var(--bg-sidebar)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <span className="font-extrabold text-sm">FinHub PRO</span>
+                <button onClick={() => setMobileMenu(false)}><X className="w-5 h-5" /></button>
+              </div>
+              <nav className="space-y-1.5">
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setMobileMenu(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold"
+                      style={{
+                        background: active ? 'var(--accent)' : 'transparent',
+                        color: active ? '#fff' : 'var(--text-secondary)',
+                      }}
+                    >
+                      <Icon className="w-4 h-4" />
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+            <button
+              onClick={() => {
+                setMobileMenu(false);
+                handleLock();
+              }}
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold border"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+            >
+              <Lock className="w-3.5 h-3.5" /> 鎖定登出
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Global Header Bar */}
+        <header
+          className="sticky top-0 z-30 border-b px-4 md:px-6 py-3 flex items-center justify-between gap-3"
+          style={{ background: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <button className="md:hidden p-1.5 rounded-lg" onClick={() => setMobileMenu(true)}>
+              <Menu className="w-5 h-5" />
+            </button>
+            <div>
+              <h1 className="text-base font-extrabold tracking-tight truncate">
+                {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+              </h1>
+              <div className="text-[11px] num-mono hidden sm:block" style={{ color: 'var(--text-muted)' }}>
+                淨資產 {fmtMoney(data.latest.netWorth, { unit, privacy })} ｜ 基準日 {data.meta.dataDate}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap justify-end">
+            {/* Theme Swatches */}
+            <div className="flex items-center gap-1 p-1 rounded-xl border" style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}>
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setTheme(t.id)}
+                  title={t.label}
+                  className="px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition"
+                  style={{
+                    background: theme === t.id ? 'var(--bg-sidebar)' : 'transparent',
+                    color: theme === t.id ? 'var(--text-primary)' : 'var(--text-muted)',
+                  }}
+                >
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: t.swatch }} />
+                  <span className="hidden lg:inline">{t.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Unit Toggle */}
+            <button
+              onClick={() => setUnit((u) => (u === 'wan' ? 'full' : 'wan'))}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition"
+              style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              title="切換金額顯示單位"
+            >
+              {unit === 'wan' ? '萬' : '元'}
+            </button>
+
+            {/* Privacy Toggle */}
+            <button
+              onClick={() => setPrivacy((p) => !p)}
+              className="p-2 rounded-xl border transition"
+              style={{
+                background: privacy ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+                borderColor: privacy ? 'var(--border-strong)' : 'var(--border-subtle)',
+                color: privacy ? 'var(--accent)' : 'var(--text-secondary)',
+              }}
+              title={privacy ? '顯示金額' : '隱藏金額 (隱私模式)'}
+            >
+              {privacy ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+
+            {/* Quick Lock Button */}
+            <button
+              onClick={handleLock}
+              className="p-2 rounded-xl border transition"
+              style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              title="立即鎖定畫面"
+            >
+              <Lock className="w-4 h-4" />
+            </button>
+
+            {/* Smart Alerts Bell */}
+            <div className="relative">
+              <button
+                onClick={() => setShowAlerts((s) => !s)}
+                className="p-2 rounded-xl border relative transition"
+                style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                title="智慧提醒"
+              >
+                <Bell className="w-4 h-4" />
+                {alerts.length > 0 && (
+                  <span
+                    className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center text-white"
+                    style={{ background: 'var(--up)' }}
+                  >
+                    {alerts.length}
+                  </span>
+                )}
+              </button>
+
+              {showAlerts && (
+                <div
+                  className="absolute right-0 mt-2 w-80 rounded-2xl p-3 border shadow-2xl z-50 space-y-2"
+                  style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)' }}
+                >
+                  <div className="flex items-center justify-between px-1 pb-1 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <span className="text-xs font-bold">智慧監控提醒 ({alerts.length})</span>
+                    <button onClick={() => setShowAlerts(false)} className="text-xs" style={{ color: 'var(--text-muted)' }}>關閉</button>
+                  </div>
+                  {alerts.map((a) => (
+                    <button
+                      key={a.id}
+                      onClick={a.action}
+                      className="w-full text-left rounded-xl p-2.5 text-xs transition hover:opacity-90"
+                      style={{ background: a.level === 'warn' ? 'var(--warn-bg)' : 'var(--bg-elevated)' }}
+                    >
+                      <div className="font-bold" style={{ color: a.level === 'warn' ? 'var(--warn)' : 'var(--text-primary)' }}>
+                        {a.title}
+                      </div>
+                      <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                        {a.desc}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Active View Content */}
+        <main className="p-4 md:p-6 w-full flex-1">
+          {activeTab === 'overview' && (
+            <OverviewView
+              data={data}
+              unit={unit}
+              privacy={privacy}
+              onOpenStressTest={() => setShowStressModal(true)}
+              onOpenDeltaModal={() => setShowDeltaModal(true)}
+              onNavigate={setActiveTab}
+            />
+          )}
+          {activeTab === 'portfolio' && <PortfolioView data={data} unit={unit} privacy={privacy} />}
+          {activeTab === 'cashflow' && <CashflowView data={data} unit={unit} privacy={privacy} />}
+          {activeTab === 'calendar' && <DividendCalendarView data={data} unit={unit} privacy={privacy} />}
+          {activeTab === 'fire' && <FireView data={data} unit={unit} privacy={privacy} />}
+          {activeTab === 'settings' && (
+            <SettingsView
+              data={data}
+              apiUrl={apiUrl}
+              onSaveApiUrl={handleSaveApiUrl}
+              onSyncNow={() => loadData(authToken, apiUrl, true)}
+              syncing={syncing}
+              onLock={handleLock}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Modals */}
+      <StressTestModal
+        open={showStressModal}
+        onClose={() => setShowStressModal(false)}
+        latest={data.latest}
+        taiexMeta={data.meta.taiex}
+        unit={unit}
+        privacy={privacy}
+      />
+      <DeltaAttributionModal
+        open={showDeltaModal}
+        onClose={() => setShowDeltaModal(false)}
+        latest={data.latest}
+        previous={data.previous}
+        delta={data.dailyDelta}
+        unit={unit}
+        privacy={privacy}
+      />
+    </div>
+  );
+}
