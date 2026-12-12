@@ -468,8 +468,8 @@ export default function App() {
       {mobileMenu && (
         <div className="fixed inset-0 z-50 bg-black/80 md:hidden" onClick={() => setMobileMenu(false)}>
           <div
-            className="w-60 h-full p-4 flex flex-col justify-between"
-            style={{ background: 'var(--bg-sidebar)' }}
+            className="w-60 h-full px-4 pb-6 flex flex-col justify-between"
+            style={{ background: 'var(--bg-sidebar)', paddingTop: 'max(1rem, env(safe-area-inset-top))' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div>
@@ -519,8 +519,12 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Global Header Bar */}
         <header
-          className="sticky top-0 z-30 border-b px-4 md:px-6 py-3 flex items-center justify-between gap-3"
-          style={{ background: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+          className="sticky top-0 z-30 border-b px-4 md:px-6 pb-3 flex items-center justify-between gap-3"
+          style={{
+            background: 'var(--bg-app)',
+            borderColor: 'var(--border-subtle)',
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+          }}
         >
           <div className="flex items-center gap-3 min-w-0">
             <button className="md:hidden p-1.5 rounded-lg" onClick={() => setMobileMenu(true)}>
