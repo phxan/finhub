@@ -50,9 +50,12 @@ function normalizePayload(raw) {
   const allocations = (raw.allocations || []).map((a) => {
     const code = normCode(a.code);
     const h = holdMap[code];
+    const shares = a.shares || (h ? h.shares : 0);
     return {
       ...a,
       code,
+      shares,
+      lots: +(shares / 1000).toFixed(1),
       pnl: a.pnl ? a.pnl : h ? h.cumPnl : 0,
       monthlyCashflow: a.monthlyCashflow || 0,
     };

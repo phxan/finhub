@@ -270,6 +270,9 @@ export default function PortfolioView({ data, unit, privacy }) {
                   <th className="py-2 text-left cursor-pointer hover:text-white select-none" onClick={() => toggleCoreSort('code')}>
                     標的 <ArrowUpDown className="w-3 h-3 inline ml-0.5 opacity-70" />
                   </th>
+                  <th className="py-2 text-right cursor-pointer hover:text-white select-none" onClick={() => toggleCoreSort('lots')}>
+                    張數 <ArrowUpDown className="w-3 h-3 inline ml-0.5 opacity-70" />
+                  </th>
                   <th className="py-2 text-right cursor-pointer hover:text-white select-none" onClick={() => toggleCoreSort('marketValue')}>
                     市值 <ArrowUpDown className="w-3 h-3 inline ml-0.5 opacity-70" />
                   </th>
@@ -287,6 +290,9 @@ export default function PortfolioView({ data, unit, privacy }) {
                     <td className="py-2">
                       <span className="num-mono font-bold mr-1.5" style={{ color: 'var(--accent)' }}>{c.code}</span>
                       <span>{c.name}</span>
+                    </td>
+                    <td className="py-2 text-right num-mono" style={{ color: 'var(--text-secondary)' }}>
+                      {((c.shares || 0) / 1000).toFixed(1)} 張
                     </td>
                     <td className="py-2 text-right num-mono">{fmtMoney(c.marketValue, { unit, privacy })}</td>
                     <td className="py-2 text-right num-mono font-semibold" style={{ color: c.pnl >= 0 ? 'var(--up)' : 'var(--down)' }}>
