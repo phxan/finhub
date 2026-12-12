@@ -67,9 +67,11 @@ export default function CtbcVipCard({ ctbcVip, unit, privacy }) {
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
           </linearGradient>
         </defs>
+        {/* Smaller crescent ring placed UNDER the large eclipse orb */}
+        <circle cx="290" cy="222" r="58" fill="none" stroke="#f5e6d3" strokeOpacity="0.34" strokeWidth="0.9" />
         {/* Outer atmospheric halo */}
         <circle cx="430" cy="140" r="225" fill="url(#ctbcHalo)" />
-        {/* Smoked bronze-to-pearl eclipse orb */}
+        {/* Smoked bronze-to-pearl eclipse orb (no harsh outer solid stroke) */}
         <circle cx="430" cy="140" r="168" fill="url(#ctbcOrb)" />
         {/* Whisper-thin hairline micro-rings only along the bright outer edge */}
         {[148, 153, 158, 163].map((r, i) => (
@@ -84,10 +86,6 @@ export default function CtbcVipCard({ ctbcVip, unit, privacy }) {
             strokeWidth="0.45"
           />
         ))}
-        {/* Delicate bright outer eclipse rim */}
-        <circle cx="430" cy="140" r="168" fill="none" stroke="#f7efe4" strokeOpacity="0.45" strokeWidth="0.9" />
-        {/* Smaller intersecting crescent ring */}
-        <circle cx="290" cy="222" r="58" fill="none" stroke="#f5e6d3" strokeOpacity="0.32" strokeWidth="0.85" />
         {/* Soft diagonal lens flare at the intersection */}
         <g transform="translate(274, 172)">
           <circle cx="0" cy="0" r="46" fill="url(#ctbcStarCore)" />
@@ -195,13 +193,12 @@ export default function CtbcVipCard({ ctbcVip, unit, privacy }) {
                   <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
                 </linearGradient>
               </defs>
+              <circle cx="132" cy="108" r="32" fill="none" stroke="#f5e6d3" strokeOpacity="0.4" strokeWidth="0.75" />
               <circle cx="196" cy="56" r="108" fill="url(#miniOrbHalo)" />
               <circle cx="196" cy="56" r="82" fill="url(#miniOrbFill)" />
               {[72, 75, 78].map((r, i) => (
                 <circle key={r} cx="196" cy="56" r={r} fill="none" stroke="#f5e6d3" strokeOpacity={0.07 + i * 0.03} strokeWidth="0.35" />
               ))}
-              <circle cx="196" cy="56" r="82" fill="none" stroke="#f7efe4" strokeOpacity="0.5" strokeWidth="0.75" />
-              <circle cx="132" cy="108" r="32" fill="none" stroke="#f5e6d3" strokeOpacity="0.38" strokeWidth="0.7" />
               <g transform="translate(120, 78)">
                 <circle cx="0" cy="0" r="22" fill="url(#miniFlare)" />
                 <line x1="-30" y1="-17" x2="30" y2="17" stroke="url(#miniRay)" strokeWidth="1" />
