@@ -34,41 +34,66 @@ export default function CtbcVipCard({ ctbcVip, unit, privacy }) {
         color: '#f5efe6',
       }}
     >
-      {/* Signature CTBC Family Banking Concentric Metallic Rings + Eclipse Flare SVG Backdrop */}
+      {/* Signature CTBC Family Banking Soft Eclipse Orb + Subtle Lens Flare Backdrop */}
       <svg
-        viewBox="0 0 600 320"
-        className="pointer-events-none select-none absolute -right-12 -top-10 w-[440px] h-[280px] opacity-55"
+        viewBox="0 0 640 340"
+        className="pointer-events-none select-none absolute -right-10 -top-8 w-[500px] h-[300px] opacity-75"
         aria-hidden="true"
       >
         <defs>
-          <radialGradient id="ctbcRingGlow" cx="55%" cy="48%" r="55%">
-            <stop offset="0%" stopColor="#090807" stopOpacity="0.95" />
-            <stop offset="52%" stopColor="#6e583e" stopOpacity="0.42" />
-            <stop offset="76%" stopColor="#d6b98c" stopOpacity="0.32" />
+          <radialGradient id="ctbcHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="56%" stopColor="#d6b98c" stopOpacity="0" />
+            <stop offset="76%" stopColor="#c4a278" stopOpacity="0.24" />
+            <stop offset="86%" stopColor="#efe2d0" stopOpacity="0.16" />
             <stop offset="100%" stopColor="#d6b98c" stopOpacity="0" />
           </radialGradient>
-          <radialGradient id="ctbcStarFlare" cx="50%" cy="50%" r="50%">
+          <radialGradient id="ctbcOrb" cx="50%" cy="46%" r="52%">
+            <stop offset="0%" stopColor="#070606" stopOpacity="0.98" />
+            <stop offset="44%" stopColor="#14100d" stopOpacity="0.92" />
+            <stop offset="72%" stopColor="#6c5642" stopOpacity="0.52" />
+            <stop offset="91%" stopColor="#cbb294" stopOpacity="0.48" />
+            <stop offset="99%" stopColor="#f7efe4" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="ctbcStarCore" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
-            <stop offset="28%" stopColor="#f3dfc1" stopOpacity="0.55" />
+            <stop offset="22%" stopColor="#f5e6d3" stopOpacity="0.52" />
+            <stop offset="58%" stopColor="#d6b98c" stopOpacity="0.14" />
             <stop offset="100%" stopColor="#d6b98c" stopOpacity="0" />
           </radialGradient>
+          <linearGradient id="ctbcRay" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
+            <stop offset="50%" stopColor="#fff7ed" stopOpacity="0.7" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
         </defs>
-        <circle cx="380" cy="145" r="180" fill="url(#ctbcRingGlow)" />
-        {[68, 86, 104, 122, 140, 158, 176].map((r, i) => (
+        {/* Outer atmospheric halo */}
+        <circle cx="430" cy="140" r="225" fill="url(#ctbcHalo)" />
+        {/* Smoked bronze-to-pearl eclipse orb */}
+        <circle cx="430" cy="140" r="168" fill="url(#ctbcOrb)" />
+        {/* Whisper-thin hairline micro-rings only along the bright outer edge */}
+        {[148, 153, 158, 163].map((r, i) => (
           <circle
             key={r}
-            cx="380"
-            cy="145"
+            cx="430"
+            cy="140"
             r={r}
             fill="none"
-            stroke="#d6b98c"
-            strokeOpacity={0.1 + i * 0.03}
-            strokeWidth={i === 6 ? 1.4 : 0.7}
+            stroke="#f5e6d3"
+            strokeOpacity={0.05 + i * 0.025}
+            strokeWidth="0.45"
           />
         ))}
-        {/* Eclipse subtle arc + star flare */}
-        <circle cx="240" cy="215" r="56" fill="none" stroke="#e8d5b7" strokeOpacity="0.42" strokeWidth="1" />
-        <circle cx="218" cy="166" r="34" fill="url(#ctbcStarFlare)" />
+        {/* Delicate bright outer eclipse rim */}
+        <circle cx="430" cy="140" r="168" fill="none" stroke="#f7efe4" strokeOpacity="0.45" strokeWidth="0.9" />
+        {/* Smaller intersecting crescent ring */}
+        <circle cx="290" cy="222" r="58" fill="none" stroke="#f5e6d3" strokeOpacity="0.32" strokeWidth="0.85" />
+        {/* Soft diagonal lens flare at the intersection */}
+        <g transform="translate(274, 172)">
+          <circle cx="0" cy="0" r="46" fill="url(#ctbcStarCore)" />
+          <line x1="-58" y1="-34" x2="58" y2="34" stroke="url(#ctbcRay)" strokeWidth="1.2" />
+          <line x1="-22" y1="22" x2="22" y2="-22" stroke="url(#ctbcRay)" strokeWidth="0.7" opacity="0.6" />
+        </g>
       </svg>
 
       {/* Top Prestige Header */}
@@ -143,22 +168,44 @@ export default function CtbcVipCard({ ctbcVip, unit, privacy }) {
               boxShadow: '0 10px 26px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.15)',
             }}
           >
-            {/* Mini Card Rings */}
-            <svg viewBox="0 0 260 160" className="pointer-events-none absolute -right-4 -top-4 w-48 h-36 opacity-75" aria-hidden="true">
+            {/* Mini Card Soft Eclipse Orb & Diagonal Lens Flare */}
+            <svg viewBox="0 0 280 170" className="pointer-events-none absolute inset-0 w-full h-full opacity-90" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
               <defs>
-                <radialGradient id="miniCardRing" cx="62%" cy="42%" r="55%">
-                  <stop offset="0%" stopColor="#090807" stopOpacity="0.9" />
-                  <stop offset="60%" stopColor="#7a6246" stopOpacity="0.45" />
-                  <stop offset="85%" stopColor="#e8d5b7" stopOpacity="0.35" />
-                  <stop offset="100%" stopColor="#e8d5b7" stopOpacity="0" />
+                <radialGradient id="miniOrbHalo" cx="50%" cy="50%" r="50%">
+                  <stop offset="55%" stopColor="#c4a278" stopOpacity="0" />
+                  <stop offset="78%" stopColor="#c4a278" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#c4a278" stopOpacity="0" />
                 </radialGradient>
+                <radialGradient id="miniOrbFill" cx="50%" cy="45%" r="52%">
+                  <stop offset="0%" stopColor="#070606" stopOpacity="0.98" />
+                  <stop offset="46%" stopColor="#17120e" stopOpacity="0.9" />
+                  <stop offset="75%" stopColor="#7a614b" stopOpacity="0.55" />
+                  <stop offset="93%" stopColor="#d8c1a6" stopOpacity="0.58" />
+                  <stop offset="99%" stopColor="#fff7ed" stopOpacity="0.72" />
+                  <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                </radialGradient>
+                <radialGradient id="miniFlare" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+                  <stop offset="25%" stopColor="#f5e6d3" stopOpacity="0.6" />
+                  <stop offset="100%" stopColor="#d6b98c" stopOpacity="0" />
+                </radialGradient>
+                <linearGradient id="miniRay" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
+                  <stop offset="50%" stopColor="#ffffff" stopOpacity="0.8" />
+                  <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                </linearGradient>
               </defs>
-              <circle cx="170" cy="68" r="88" fill="url(#miniCardRing)" />
-              {[36, 48, 60, 72, 84].map((r) => (
-                <circle key={r} cx="170" cy="68" r={r} fill="none" stroke="#e8d5b7" strokeOpacity="0.22" strokeWidth="0.7" />
+              <circle cx="196" cy="56" r="108" fill="url(#miniOrbHalo)" />
+              <circle cx="196" cy="56" r="82" fill="url(#miniOrbFill)" />
+              {[72, 75, 78].map((r, i) => (
+                <circle key={r} cx="196" cy="56" r={r} fill="none" stroke="#f5e6d3" strokeOpacity={0.07 + i * 0.03} strokeWidth="0.35" />
               ))}
-              <circle cx="96" cy="78" r="14" fill="#ffffff" fillOpacity="0.26" />
-              <circle cx="96" cy="78" r="4" fill="#ffffff" fillOpacity="0.85" />
+              <circle cx="196" cy="56" r="82" fill="none" stroke="#f7efe4" strokeOpacity="0.5" strokeWidth="0.75" />
+              <circle cx="132" cy="108" r="32" fill="none" stroke="#f5e6d3" strokeOpacity="0.38" strokeWidth="0.7" />
+              <g transform="translate(120, 78)">
+                <circle cx="0" cy="0" r="22" fill="url(#miniFlare)" />
+                <line x1="-30" y1="-17" x2="30" y2="17" stroke="url(#miniRay)" strokeWidth="1" />
+              </g>
             </svg>
 
             <div className="relative z-10 flex items-start justify-between">
