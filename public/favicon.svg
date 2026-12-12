@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1b2234" />
+      <stop offset="50%" stop-color="#0b0e16" />
+      <stop offset="100%" stop-color="#161210" />
+    </linearGradient>
+    <linearGradient id="rim" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa" />
+      <stop offset="50%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#d6b98c" />
+    </linearGradient>
+    <linearGradient id="gold" x1="16" y1="44" x2="48" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6" />
+      <stop offset="55%" stop-color="#93c5fd" />
+      <stop offset="100%" stop-color="#f3dfc1" />
+    </linearGradient>
+  </defs>
+  <!-- Forged Obsidian Rounded Crest -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" stroke="url(#rim)" stroke-width="2.5" />
+  <!-- Subtle inner bevel -->
+  <rect x="6" y="6" width="52" height="52" rx="11.5" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+  <!-- Stylized Geometric 'F' + Ascending Wealth Bars -->
+  <path d="M17 45V19H36.5" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M17 31.5H31" stroke="#60a5fa" stroke-width="4.2" stroke-linecap="round" />
+  <!-- Ascending Growth Pulse / Apex Accent -->
+  <path d="M29 45V36" stroke="#3b82f6" stroke-width="4.2" stroke-linecap="round" />
+  <path d="M38.5 45V29" stroke="#60a5fa" stroke-width="4.2" stroke-linecap="round" />
+  <path d="M48 45V20" stroke="url(#gold)" stroke-width="4.5" stroke-linecap="round" />
+  <!-- Apex Diamond Star -->
+  <circle cx="48" cy="14.5" r="2.6" fill="#f3dfc1" />
+</svg>

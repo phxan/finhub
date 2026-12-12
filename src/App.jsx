@@ -25,6 +25,7 @@ import FireView from './components/FireView';
 import SettingsView from './components/SettingsView';
 import StressTestModal from './components/StressTestModal';
 import DeltaAttributionModal from './components/DeltaAttributionModal';
+import FinHubLogo from './components/FinHubLogo';
 
 const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbz52Cl8Q0roiT3KAXB2k4euJh7mg997gWw-dpYvsWyLxVk2RQvwzNptxxWd1ERW_OOvYg/exec';
@@ -336,14 +337,23 @@ export default function App() {
           style={{ background: 'var(--bg-card)', borderColor: 'var(--border-strong)' }}
         >
           <div className="flex flex-col items-center text-center mb-6">
-            <div
-              className="w-12 h-12 rounded-2xl flex items-center justify-center text-white mb-3 shadow-lg"
-              style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}
-            >
-              <Lock className="w-6 h-6" />
+            <div className="mb-3">
+              <FinHubLogo size={56} showText={false} />
             </div>
-            <h1 className="text-lg font-extrabold tracking-tight">FinHub PRO</h1>
-            <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-lg font-extrabold tracking-tight">FinHub</h1>
+              <span
+                className="text-[10px] font-extrabold tracking-widest px-1.5 py-0.5 rounded border"
+                style={{
+                  background: 'linear-gradient(135deg, rgba(37,99,235,0.22), rgba(214,185,140,0.2))',
+                  borderColor: 'rgba(214,185,140,0.45)',
+                  color: '#e8d5b7',
+                }}
+              >
+                PRO
+              </span>
+            </div>
+            <p className="text-xs mt-1.5" style={{ color: 'var(--text-secondary)' }}>
               個人財務戰情中樞・請輸入密碼解鎖雲端資料
             </p>
           </div>
@@ -397,19 +407,8 @@ export default function App() {
         style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-subtle)' }}
       >
         <div>
-          <div className="flex items-center gap-2.5 px-2 mb-7">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-white shadow-lg"
-              style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}
-            >
-              FH
-            </div>
-            <div>
-              <div className="font-extrabold text-sm tracking-tight">FinHub PRO</div>
-              <div className="text-[10px] num-mono" style={{ color: 'var(--text-muted)' }}>
-                個人財務戰情中樞
-              </div>
-            </div>
+          <div className="px-1.5 mb-7">
+            <FinHubLogo size={38} showText />
           </div>
 
           <nav className="space-y-1.5">
@@ -472,7 +471,7 @@ export default function App() {
           >
             <div>
               <div className="flex items-center justify-between mb-6">
-                <span className="font-extrabold text-sm">FinHub PRO</span>
+                <FinHubLogo size={32} showText />
                 <button onClick={() => setMobileMenu(false)}><X className="w-5 h-5" /></button>
               </div>
               <nav className="space-y-1.5">
