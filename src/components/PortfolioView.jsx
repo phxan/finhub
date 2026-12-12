@@ -81,6 +81,11 @@ export default function PortfolioView({ data, unit, privacy }) {
     );
   }, [coreOnly]);
 
+  const totalInventoryLots = useMemo(() => {
+    const sumShares = holdings.reduce((s, h) => s + (h.shares || 0), 0);
+    return sumShares / 1000;
+  }, [holdings]);
+
   const buyList = allocations.filter((a) => a.diffPct > 1.5);
   const trimList = allocations.filter((a) => a.diffPct < -1.5);
   const holdList = allocations.filter((a) => Math.abs(a.diffPct) <= 1.5);
@@ -121,15 +126,18 @@ export default function PortfolioView({ data, unit, privacy }) {
           </div>
         </div>
         <div className="fin-card rounded-2xl p-4">
-          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>贏家 / 輸家結構</div>
-          <div className="text-2xl font-extrabold num-mono mt-1">
-            <span style={{ color: 'var(--up)' }}>{stockSummary.winnersCount}</span>
-            <span className="text-base mx-1" style={{ color: 'var(--text-muted)' }}>/</span>
-            <span style={{ color: 'var(--down)' }}>{stockSummary.losersCount}</span>
+          <div className="text-xs flex items-center justify-between" style={{ color: 'var(--text-secondary)' }}>
+            <span>庫存總張數</span>
+            <span className="num-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              獲利 {stockSummary.winnersCount} / 虧損 {stockSummary.losersCount}
+            </span>
           </div>
-          <div className="h-1.5 rounded-full overflow-hidden flex mt-2" style={{ background: 'var(--bg-elevated)' }}>
-            <div style={{ width: `${(stockSummary.winnersCount / stockSummary.totalCount) * 100}%`, background: 'var(--up)' }} />
-            <div style={{ width: `${(stockSummary.losersCount / stockSummary.totalCount) * 100}%`, background: 'var(--down)' }} />
+          <div className="text-2xl font-extrabold num-mono mt-1" style={{ color: 'var(--accent)' }}>
+            {totalInventoryLots.toLocaleString('zh-TW', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}{' '}
+            <span className="text-sm font-bold" style={{ color: 'var(--text-secondary)' }}>張</span>
+          </div>
+          <div className="text-[11px] num-mono mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            核心持股 {(coreTotals.shares / 1000).toFixed(1)} 張（佔比 {totalInventoryLots > 0 ? (((coreTotals.shares / 1000) / totalInventoryLots) * 100).toFixed(1) : '0.0'}%）
           </div>
         </div>
       </div>
