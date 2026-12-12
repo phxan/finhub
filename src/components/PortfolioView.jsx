@@ -17,6 +17,8 @@ export default function PortfolioView({ data, unit, privacy }) {
   const [catFilter, setCatFilter] = useState('全部');
   const [sortBy, setSortBy] = useState('marketValue');
   const [sortDir, setSortDir] = useState('desc');
+  const [coreSortBy, setCoreSortBy] = useState('marketValue');
+  const [coreSortDir, setCoreSortDir] = useState('desc');
 
   const { holdings, stockSummary, allocations } = data;
 
@@ -47,7 +49,26 @@ export default function PortfolioView({ data, unit, privacy }) {
     }
   };
 
+  const toggleCoreSort = (field) => {
+    if (coreSortBy === field) setCoreSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    else {
+      setCoreSortBy(field);
+      setCoreSortDir('desc');
+    }
+  };
+
   const coreOnly = useMemo(() => allocations.filter((a) => a.code !== '9999'), [allocations]);
+  const sortedCore = useMemo(() => {
+    const list = [...coreOnly];
+    list.sort((a, b) => {
+      if (coreSortBy === 'code') {
+        return coreSortDir === 'desc' ? b.code.localeCompare(a.code) : a.code.localeCompare(b.code);
+      }
+      const diff = (a[coreSortBy] ?? 0) - (b[coreSortBy] ?? 0);
+      return coreSortDir === 'desc' ? -diff : diff;
+    });
+    return list;
+  }, [coreOnly, coreSortBy, coreSortDir]);
   const buyList = allocations.filter((a) => a.diffPct > 1.5);
   const trimList = allocations.filter((a) => a.diffPct < -1.5);
   const holdList = allocations.filter((a) => Math.abs(a.diffPct) <= 1.5);
@@ -246,14 +267,22 @@ export default function PortfolioView({ data, unit, privacy }) {
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                  <th className="py-2 text-left">標的</th>
-                  <th className="py-2 text-right">市值</th>
-                  <th className="py-2 text-right">損益</th>
-                  <th className="py-2 text-right">月現金流</th>
+                  <th className="py-2 text-left cursor-pointer hover:text-white select-none" onClick={() => toggleCoreSort('code')}>
+                    標的 <ArrowUpDown className="w-3 h-3 inline ml-0.5 opacity-70" />
+                  </th>
+                  <th className="py-2 text-right cursor-pointer hover:text-white select-none" onClick={() => toggleCoreSort('marketValue')}>
+                    市值 <ArrowUpDown className="w-3 h-3 inline ml-0.5 opacity-70" />
+                  </th>
+                  <th className="py-2 text-right cursor-pointer hover:text-white select-none" onClick={() => toggleCoreSort('pnl')}>
+                    損益 <ArrowUpDown className="w-3 h-3 inline ml-0.5 opacity-70" />
+                  </th>
+                  <th className="py-2 text-right cursor-pointer hover:text-white select-none" onClick={() => toggleCoreSort('monthlyCashflow')}>
+                    月現金流 <ArrowUpDown className="w-3 h-3 inline ml-0.5 opacity-70" />
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                {coreOnly.map((c) => (
+                {sortedCore.map((c) => (
                   <tr key={c.code}>
                     <td className="py-2">
                       <span className="num-mono font-bold mr-1.5" style={{ color: 'var(--accent)' }}>{c.code}</span>
