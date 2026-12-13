@@ -17,7 +17,8 @@ import CtbcVipCard from './CtbcVipCard';
 
 export default function FireView({ data, unit, privacy }) {
   const { latest, pension, events, ctbcVip } = data;
-  const defaultYield = latest.portfolioYield || 6.82;
+  const rawYield = latest.portfolioYield || 6.82;
+  const defaultYield = +(rawYield * 0.8).toFixed(2);
   const [simYield, setSimYield] = useState(defaultYield);
   const [monthlyInject, setMonthlyInject] = useState(0);
 
@@ -145,7 +146,7 @@ export default function FireView({ data, unit, privacy }) {
               核心資產複利與 FIRE 成長模擬 (2026–2041)
             </div>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-              動態調整預期殖利率與每月投入，即時觀察股票資產與預估月配息曲線
+              預設採目前全戶殖利率 ({rawYield.toFixed(2)}%) 打 8 折（{defaultYield.toFixed(2)}%）保守推估，可自由拉動調整
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs">
