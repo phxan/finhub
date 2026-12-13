@@ -37,6 +37,8 @@ export default function CashflowView({ data, unit, privacy }) {
 
   const totalBankCash = bankAccounts.reduce((s, b) => s + b.balance, 0);
   const totalDebt = debtItems.reduce((s, d) => s + d.amount, 0);
+  const monthlyDisposable = Math.round((latest.monthlyDividend || 0) - (latest.monthlyExpense || 0));
+  const withSalarySurplus = monthlyDisposable + 42000;
   const portfolioYield = latest.portfolioYield || 6.82;
   const computedDebts = useMemo(() => {
     const list = debtItems.map((d) => ({
@@ -80,12 +82,14 @@ export default function CashflowView({ data, unit, privacy }) {
           <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>純股息月現金流盈餘</div>
           <div
             className="text-2xl font-extrabold num-mono mt-1"
-            style={{ color: latest.monthlyDisposable >= 0 ? 'var(--up)' : 'var(--down)' }}
+            style={{ color: monthlyDisposable >= 0 ? 'var(--up)' : 'var(--down)' }}
           >
-            {fmtMoney(latest.monthlyDisposable, { unit: 'full', privacy, signed: true })}
+            {fmtMoney(monthlyDisposable, { unit: 'full', privacy, signed: true })}
           </div>
-          <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            加薪資 4.2 萬後為正現金流
+          <div className="text-[11px] num-mono mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            {monthlyDisposable >= 0
+              ? '純股息已覆蓋月固定支出'
+              : `加薪資 4.2 萬後結餘 ${fmtMoney(withSalarySurplus, { unit: 'full', privacy, signed: true })}`}
           </div>
         </div>
         <div className="fin-card rounded-2xl p-4">
