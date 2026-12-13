@@ -168,6 +168,10 @@ export default function OverviewView({
   }, [donutMode, latest]);
 
   const donutTotal = donutData.reduce((s, d) => s + d.value, 0);
+  const cashToStockPct = latest.stocks > 0 ? (latest.cash / latest.stocks) * 100 : 0;
+  const cashStockSum = (latest.cash || 0) + (latest.stocks || 0);
+  const cashSharePct = cashStockSum > 0 ? ((latest.cash || 0) / cashStockSum) * 100 : 0;
+  const stockSharePct = cashStockSum > 0 ? ((latest.stocks || 0) / cashStockSum) * 100 : 0;
 
   const topMovers = useMemo(() => {
     return [...(holdings || [])]
@@ -723,6 +727,38 @@ export default function OverviewView({
                   </span>
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* Cash vs Stock Market Value Ratio */}
+          <div className="mt-3 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>現金 / 股票市值比例</span>
+              <span className="num-mono font-bold" style={{ color: 'var(--accent)' }}>
+                {cashToStockPct.toFixed(1)}%
+              </span>
+            </div>
+            <div className="h-2 rounded-full overflow-hidden flex" style={{ background: 'var(--bg-elevated)' }}>
+              <div
+                className="h-full transition-all"
+                style={{ width: `${Math.max(2, cashSharePct)}%`, background: '#38bdf8' }}
+                title={`現金 ${cashSharePct.toFixed(1)}%`}
+              />
+              <div
+                className="h-full transition-all"
+                style={{ width: `${stockSharePct}%`, background: 'var(--accent)' }}
+                title={`股票 ${stockSharePct.toFixed(1)}%`}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] num-mono mt-1" style={{ color: 'var(--text-muted)' }}>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full inline-block" style={{ background: '#38bdf8' }} />
+                現金 {fmtMoney(latest.cash, { unit, privacy })} ({cashSharePct.toFixed(1)}%)
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full inline-block" style={{ background: 'var(--accent)' }} />
+                股票 {fmtMoney(latest.stocks, { unit, privacy })} ({stockSharePct.toFixed(1)}%)
+              </span>
             </div>
           </div>
         </div>

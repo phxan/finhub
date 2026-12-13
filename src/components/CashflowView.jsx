@@ -36,6 +36,7 @@ export default function CashflowView({ data, unit, privacy }) {
     .sort((a, b) => b.amount - a.amount);
 
   const totalBankCash = bankAccounts.reduce((s, b) => s + b.balance, 0);
+  const cashToStockPct = latest.stocks > 0 ? ((latest.cash || totalBankCash) / latest.stocks) * 100 : 0;
   const totalDebt = debtItems.reduce((s, d) => s + d.amount, 0);
   const monthlyDisposable = Math.round((latest.monthlyDividend || 0) - (latest.monthlyExpense || 0));
   const withSalarySurplus = monthlyDisposable + 42000;
@@ -175,7 +176,15 @@ export default function CashflowView({ data, unit, privacy }) {
               <Wallet className="w-4 h-4" style={{ color: 'var(--accent)' }} />
               銀行現金水位明細
             </div>
-            <span className="text-xs font-bold num-mono">{fmtMoney(totalBankCash, { unit, privacy })}</span>
+            <div className="flex items-center gap-2">
+              <span
+                className="text-[11px] num-mono px-2 py-0.5 rounded-md font-semibold"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                現金 / 股票 {cashToStockPct.toFixed(1)}%
+              </span>
+              <span className="text-xs font-bold num-mono">{fmtMoney(totalBankCash, { unit, privacy })}</span>
+            </div>
           </div>
           <div className="space-y-2">
             {bankAccounts.map((b) => {
