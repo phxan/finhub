@@ -16,11 +16,20 @@ import { fmtMoney, daysBetween, monthsBetween } from '../utils/format';
 import CtbcVipCard from './CtbcVipCard';
 
 export default function FireView({ data, unit, privacy }) {
-  const { latest, pension, events, ctbcVip } = data;
+  const { latest, pension, events, ctbcVip, futureExpenses } = data;
   const rawYield = latest.portfolioYield || 6.82;
   const defaultYield = +(rawYield * 0.8).toFixed(2);
   const [simYield, setSimYield] = useState(defaultYield);
   const [monthlyInject, setMonthlyInject] = useState(0);
+
+  // Build year -> projected monthlyExpense lookup from futureExpenses (fallback to latest.monthlyExpense)
+  const expByYear = useMemo(() => {
+    const map = {};
+    (futureExpenses?.yearly || []).forEach((r) => {
+      map[String(r.year)] = r.monthlyExpense;
+    });
+    return map;
+  }, [futureExpenses]);
 
   // Compounding projection 2026 - 2041 (with user age from birthDate)
   const birthYear = Number(String(pension?.birthDate || '1984-07-22').slice(0, 4)) || 1984;
@@ -30,8 +39,10 @@ export default function FireView({ data, unit, privacy }) {
     const debt = latest.totalLiabilities || 28253973;
     const otherAssets = (latest.totalAssets || 32652434) - portfolio;
     const r = simYield / 100;
+    let lastKnownExp = latest.monthlyExpense || 162172;
 
     for (let y = 2026; y <= 2041; y++) {
+      if (expByYear[String(y)]) lastKnownExp = expByYear[String(y)];
       const annualDiv = Math.round(portfolio * r);
       const monthlyDiv = Math.round(annualDiv / 12);
       const netWorth = Math.round(portfolio + otherAssets - debt);
@@ -42,9 +53,10 @@ export default function FireView({ data, unit, privacy }) {
         netWorth,
         annualDiv,
         monthlyDiv,
+        monthlyExpense: lastKnownExp,
       });
       // Reinvest dividends (net of expense gap) + monthly injection conservatively
-      const reinvest = Math.max(0, annualDiv - (latest.monthlyExpense * 12) * 0.6) + monthlyInject * 12;
+      const reinvest = Math.max(0, annualDiv - (lastKnownExp * 12) * 0.6) + monthlyInject * 12;
       portfolio = portfolio * 1.03 + reinvest;
     }
 
@@ -72,7 +84,7 @@ export default function FireView({ data, unit, privacy }) {
       const milestoneLabel = [portTag, divTag].filter(Boolean).join(' / ');
       return { ...row, portTag, divTag, milestoneLabel };
     });
-  }, [latest, simYield, monthlyInject]);
+  }, [latest, simYield, monthlyInject, expByYear]);
 
   const milestoneChips = useMemo(() => {
     const chips = [];
@@ -91,13 +103,13 @@ export default function FireView({ data, unit, privacy }) {
       .map((ev) => ({ ...ev, auto: false }));
 
     const autoList = [];
-    // First year monthly dividend covers monthly fixed expense (FIRE)
-    const fireRow = projection.find((r) => r.monthlyDiv >= (latest.monthlyExpense || 162172));
+    // First year monthly dividend covers that year's projected monthly fixed expense (FIRE Golden Cross)
+    const fireRow = projection.find((r) => r.monthlyDiv >= r.monthlyExpense);
     if (fireRow) {
       autoList.push({
         date: `${fireRow.year}-06-30`,
         title: `財富自由達標（月配息覆蓋固定支出）`,
-        note: `依殖利率 ${simYield.toFixed(2)}% 自動推算：預估月配息 ${fmtMoney(fireRow.monthlyDiv, { unit: 'full', privacy })} ≥ 月支出 ${fmtMoney(latest.monthlyExpense, { unit: 'full', privacy })}`,
+        note: `依殖利率 ${simYield.toFixed(2)}% 自動推算：預估月配息 ${fmtMoney(fireRow.monthlyDiv, { unit: 'full', privacy })} ≥ 當年月支出 ${fmtMoney(fireRow.monthlyExpense, { unit: 'full', privacy })}`,
         auto: true,
       });
     }
@@ -263,6 +275,10 @@ export default function FireView({ data, unit, privacy }) {
                         <span style={{ color: 'var(--up)' }}>● 預估月配息</span>
                         <span>{fmtMoney(row.monthlyDiv, { unit: 'full', privacy })}</span>
                       </div>
+                      <div className="flex items-center justify-between gap-4 num-mono">
+                        <span style={{ color: '#94a3b8' }}>┄ 當年月支出</span>
+                        <span>{fmtMoney(row.monthlyExpense, { unit: 'full', privacy })}</span>
+                      </div>
                       <div className="flex items-center justify-between gap-4 num-mono font-bold pt-0.5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
                         <span style={{ color: 'var(--warn)' }}>● 預估年配息</span>
                         <span>{fmtMoney(row.annualDiv, { unit, privacy })}</span>
@@ -287,6 +303,7 @@ export default function FireView({ data, unit, privacy }) {
                 />
               </Bar>
               <Line yAxisId="right" type="monotone" dataKey="monthlyDiv" name="預估月配息" stroke="var(--up)" strokeWidth={2.5} dot={{ r: 3 }} />
+              <Line yAxisId="right" type="stepAfter" dataKey="monthlyExpense" name="月固定支出" stroke="#94a3b8" strokeWidth={1.8} strokeDasharray="5 4" dot={false} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>

@@ -3,16 +3,19 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  AreaChart,
+  Area,
+  ReferenceLine,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
 } from 'recharts';
-import { Wallet, CreditCard, Calendar, ArrowLeftRight, ArrowUpDown } from 'lucide-react';
+import { Wallet, CreditCard, Calendar, ArrowLeftRight, ArrowUpDown, TrendingDown, ShieldCheck, Coins } from 'lucide-react';
 import { fmtMoney } from '../utils/format';
 
 export default function CashflowView({ data, unit, privacy }) {
-  const { latest, bankAccounts, debtItems } = data;
+  const { latest, bankAccounts, debtItems, futureExpenses, loanSchedule, dcaReserve } = data;
   const [debtSortBy, setDebtSortBy] = useState('amount');
   const [debtSortDir, setDebtSortDir] = useState('desc');
 
@@ -268,6 +271,327 @@ export default function CashflowView({ data, unit, privacy }) {
           </table>
         </div>
       </div>
+
+      {/* Module 1: DCA Ammo Reserve Radar */}
+      {dcaReserve && (
+        <div className="fin-card rounded-2xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="text-sm font-bold flex items-center gap-1.5">
+              <Coins className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              定期定額彈藥庫存雷達
+            </div>
+            <div className="flex items-center gap-2 text-xs num-mono">
+              <span style={{ color: 'var(--text-secondary)' }}>
+                月定扣 {fmtMoney(dcaReserve.monthlyBudget, { unit: 'full', privacy })}
+              </span>
+              <span
+                className="px-2 py-0.5 rounded-md font-bold"
+                style={{
+                  background: dcaReserve.monthsCovered < 3 ? 'var(--down-bg)' : 'var(--accent-soft)',
+                  color: dcaReserve.monthsCovered < 3 ? 'var(--down)' : 'var(--accent)',
+                }}
+              >
+                可支撐 {dcaReserve.monthsCovered.toFixed(1)} 個月
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-center">
+            <div className="lg:col-span-4 rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+              <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>定扣專戶總彈藥</div>
+              <div className="text-xl font-extrabold num-mono mt-0.5">
+                {fmtMoney(dcaReserve.totalReserve, { unit, privacy })}
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px] num-mono" style={{ color: 'var(--text-muted)' }}>
+                {(dcaReserve.accounts || []).map((a) => (
+                  <span key={a.name}>
+                    {a.name} {fmtMoney(a.balance, { unit, privacy })}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-8">
+              <div className="text-[11px] mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                扣款中標的 ({(dcaReserve.items || []).length} 檔)
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(dcaReserve.items || []).map((it) => (
+                  <div
+                    key={it.code}
+                    className="rounded-xl px-2.5 py-1.5 text-xs border flex items-center gap-2"
+                    style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <span className="num-mono font-bold" style={{ color: 'var(--accent)' }}>{it.code}</span>
+                    <span className="truncate max-w-[96px]" style={{ color: 'var(--text-secondary)' }}>{it.name}</span>
+                    <span className="num-mono font-semibold">{fmtMoney(it.monthlyAmount, { unit: 'full', privacy })}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Module 2: Future Monthly Expense Step Curve & Pressure Transitions */}
+      {futureExpenses && futureExpenses.yearly?.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="fin-card rounded-2xl p-4 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <div className="text-sm font-bold flex items-center gap-1.5">
+                  <TrendingDown className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  未來月支出壓力階梯 ({futureExpenses.yearly[0].year}–{futureExpenses.yearly[futureExpenses.yearly.length - 1].year})
+                </div>
+                <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  動態讀取「固定支出」合計欄，增刪項目自動同步
+                </p>
+              </div>
+              <span className="text-xs num-mono" style={{ color: 'var(--warn)' }}>
+                壓力峰值 {fmtMoney(futureExpenses.peakMonthly, { unit: 'full', privacy })} ({futureExpenses.peakYm})
+              </span>
+            </div>
+            <div className="h-[240px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={futureExpenses.yearly} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="expGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--warn)" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="var(--warn)" stopOpacity={0.03} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                  <XAxis
+                    dataKey="year"
+                    tick={({ x, y, payload }) => {
+                      const row = futureExpenses.yearly.find((r) => r.year === payload.value);
+                      return (
+                        <g transform={`translate(${x},${y})`}>
+                          <text x={0} y={0} dy={12} textAnchor="middle" fill="var(--text-secondary)" fontSize={10}>
+                            {payload.value}
+                          </text>
+                          {row?.age > 0 && (
+                            <text x={0} y={0} dy={24} textAnchor="middle" fill="var(--text-muted)" fontSize={9}>
+                              {row.age}歲
+                            </text>
+                          )}
+                        </g>
+                      );
+                    }}
+                    height={36}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis
+                    domain={['dataMin - 15000', 'dataMax + 10000']}
+                    tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v) => `${(v / 10000).toFixed(1)}萬`}
+                    width={48}
+                  />
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (!active || !payload?.length) return null;
+                      const d = payload[0].payload;
+                      return (
+                        <div
+                          className="rounded-xl px-3 py-2 text-xs shadow-xl border"
+                          style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                        >
+                          <div className="font-bold mb-1">
+                            {d.year} 年 {d.age > 0 ? `(${d.age} 歲)` : ''}
+                          </div>
+                          <div className="num-mono">
+                            月固定支出：<span className="font-bold" style={{ color: 'var(--warn)' }}>{fmtMoney(d.monthlyExpense, { unit: 'full', privacy })}</span>
+                          </div>
+                          <div className="num-mono text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                            對照目前月配息：{fmtMoney((latest.monthlyDividend || 0) - d.monthlyExpense, { unit: 'full', privacy, signed: true })}
+                          </div>
+                        </div>
+                      );
+                    }}
+                  />
+                  {latest.monthlyDividend > 0 && (
+                    <ReferenceLine
+                      y={latest.monthlyDividend}
+                      stroke="var(--up)"
+                      strokeDasharray="4 4"
+                      label={{
+                        value: `目前月息 ${(latest.monthlyDividend / 10000).toFixed(1)}萬`,
+                        position: 'insideBottomRight',
+                        fill: 'var(--up)',
+                        fontSize: 10,
+                      }}
+                    />
+                  )}
+                  <Area
+                    type="stepAfter"
+                    dataKey="monthlyExpense"
+                    stroke="var(--warn)"
+                    strokeWidth={2.5}
+                    fill="url(#expGrad)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="fin-card rounded-2xl p-4 lg:col-span-5 flex flex-col">
+            <div className="text-sm font-bold mb-3">未來支出關鍵轉折點</div>
+            <div className="space-y-2.5 overflow-y-auto max-h-[245px] pr-1">
+              {(futureExpenses.transitions || []).map((t) => {
+                const isRelief = t.delta < 0;
+                return (
+                  <div
+                    key={t.ym}
+                    className="rounded-xl p-2.5 border text-xs"
+                    style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="num-mono font-bold">
+                        {t.ym} {t.age > 0 ? <span className="font-normal" style={{ color: 'var(--text-muted)' }}>({t.age}歲)</span> : null}
+                      </span>
+                      <span
+                        className="num-mono font-bold px-1.5 py-0.5 rounded text-[11px]"
+                        style={{
+                          background: isRelief ? 'var(--up-bg)' : 'var(--down-bg)',
+                          color: isRelief ? 'var(--up)' : 'var(--down)',
+                        }}
+                      >
+                        {fmtMoney(t.delta, { unit: 'full', privacy, signed: true })}/月
+                      </span>
+                    </div>
+                    <div className="text-[11px] num-mono mt-1" style={{ color: 'var(--text-secondary)' }}>
+                      {fmtMoney(t.prevTotal, { unit: 'full', privacy })} → <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{fmtMoney(t.nextTotal, { unit: 'full', privacy })}</span>
+                    </div>
+                    {t.drivers?.length > 0 && (
+                      <div className="text-[11px] mt-1 flex flex-wrap gap-1.5" style={{ color: 'var(--text-muted)' }}>
+                        {t.drivers.map((dr) => (
+                          <span key={dr.name}>
+                            • {dr.name} ({dr.delta > 0 ? '+' : ''}{dr.delta.toLocaleString()})
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Module 3: Loan Repayment Progress & Debt Payoff Curve */}
+      {loanSchedule && loanSchedule.loans?.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="fin-card rounded-2xl p-4 lg:col-span-6">
+            <div className="flex items-center justify-between mb-3">
+              <div className="text-sm font-bold flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                房貸 & 信貸清償倒數進度
+              </div>
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>來源：理財表「貸」</span>
+            </div>
+            <div className="space-y-3">
+              {loanSchedule.loans.map((l) => {
+                const remY = Math.floor(l.remainingMonths / 12);
+                const remM = l.remainingMonths % 12;
+                const remText = remY > 0 ? `${remY}年${remM}月` : `${remM}個月`;
+                return (
+                  <div key={l.name} className="rounded-xl p-3 border" style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
+                      <div className="flex items-center gap-1.5 font-bold">
+                        <span>{l.name}</span>
+                        <span className="text-[10px] num-mono font-normal px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-card)', color: 'var(--text-muted)' }}>
+                          {l.currentRate.toFixed(2)}%
+                        </span>
+                        {l.graceRemainingMonths > 0 && (
+                          <span className="text-[10px] num-mono font-semibold px-1.5 py-0.5 rounded" style={{ background: 'rgba(245,158,11,0.16)', color: 'var(--warn)' }}>
+                            寬限期剩 {l.graceRemainingMonths} 個月
+                          </span>
+                        )}
+                      </div>
+                      <span className="num-mono font-bold" style={{ color: 'var(--accent)' }}>
+                        已還 {l.paidPct.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--bg-card)' }}>
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{ width: `${Math.min(100, Math.max(2, l.paidPct))}%`, background: l.category === '信貸' ? '#38bdf8' : 'var(--accent)' }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] num-mono mt-1.5" style={{ color: 'var(--text-muted)' }}>
+                      <span>
+                        餘額 {fmtMoney(l.currentBalance, { unit, privacy })} / 原貸 {fmtMoney(l.initialPrincipal, { unit, privacy })}
+                      </span>
+                      <span>
+                        剩 {remText}（{l.payoffYm} 畢業）
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="fin-card rounded-2xl p-4 lg:col-span-6 flex flex-col">
+            <div className="flex items-center justify-between mb-3">
+              <div className="text-sm font-bold">房貸＋信貸逐年餘額遞減曲線</div>
+              <span className="text-xs num-mono" style={{ color: 'var(--text-secondary)' }}>
+                年底餘額推估
+              </span>
+            </div>
+            <div className="flex-1 min-h-[260px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={loanSchedule.yearlyBalance || []} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="mortGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.45} />
+                      <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.05} />
+                    </linearGradient>
+                    <linearGradient id="loanGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#38bdf8" stopOpacity={0.5} />
+                      <stop offset="100%" stopColor="#38bdf8" stopOpacity={0.05} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                  <XAxis dataKey="year" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <YAxis
+                    tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v) => `${Math.round(v / 10000)}萬`}
+                    width={50}
+                  />
+                  <Tooltip
+                    content={({ active, payload, label }) => {
+                      if (!active || !payload?.length) return null;
+                      const d = payload[0].payload;
+                      return (
+                        <div
+                          className="rounded-xl px-3 py-2 text-xs shadow-xl border"
+                          style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                        >
+                          <div className="font-bold mb-1">{label} 年底剩餘本金</div>
+                          <div className="num-mono">中信房貸：{fmtMoney(d.mortgage, { unit, privacy })}</div>
+                          <div className="num-mono">富邦信貸：{fmtMoney(d.personalLoan, { unit, privacy })}</div>
+                          <div className="num-mono font-bold mt-1 pt-1 border-t" style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}>
+                            合計餘額：{fmtMoney(d.total, { unit, privacy })}
+                          </div>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Area type="monotone" dataKey="mortgage" stackId="1" stroke="var(--accent)" fill="url(#mortGrad)" name="中信房貸" />
+                  <Area type="monotone" dataKey="personalLoan" stackId="1" stroke="#38bdf8" fill="url(#loanGrad)" name="富邦信貸" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

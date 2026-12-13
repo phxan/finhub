@@ -149,6 +149,9 @@ function normalizePayload(raw) {
     },
     ctbcVip: raw.ctbcVip || null,
     dividendCalendar: raw.dividendCalendar || { exEvents: [], payEvents: [], pendingTotal: 0 },
+    futureExpenses: raw.futureExpenses || null,
+    loanSchedule: raw.loanSchedule || null,
+    dcaReserve: raw.dcaReserve || null,
     events: raw.events || [],
     history: raw.history || [],
   };
@@ -305,6 +308,18 @@ export default function App() {
         level: 'warn',
         title: `現金安全緩衝偏低 (${data.latest.safetyMonths.toFixed(1)} 個月)`,
         desc: '建議逐步補充現金水位至 6 個月以上固定支出',
+        action: () => {
+          setActiveTab('cashflow');
+          setShowAlerts(false);
+        },
+      });
+    }
+    if (data.dcaReserve && data.dcaReserve.monthlyBudget > 0 && data.dcaReserve.monthsCovered < 3) {
+      list.push({
+        id: 'dca-low',
+        level: 'warn',
+        title: `定期定額彈藥庫存偏低 (${data.dcaReserve.monthsCovered.toFixed(1)} 個月)`,
+        desc: `目前定扣儲備金僅夠支撐不到 3 個月（月扣 ${Math.round(data.dcaReserve.monthlyBudget / 10000 * 10) / 10} 萬），建議適時補水`,
         action: () => {
           setActiveTab('cashflow');
           setShowAlerts(false);
