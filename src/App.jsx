@@ -151,7 +151,18 @@ function normalizePayload(raw) {
     dividendCalendar: raw.dividendCalendar || { exEvents: [], payEvents: [], pendingTotal: 0 },
     futureExpenses: raw.futureExpenses || null,
     loanSchedule: raw.loanSchedule || null,
-    dcaReserve: raw.dcaReserve || null,
+    dcaReserve: (() => {
+      const dr = raw.dcaReserve;
+      if (!dr) return null;
+      const cathayAccs = (dr.accounts || []).filter((a) => String(a.name || '').includes('國泰'));
+      const accounts = cathayAccs.length > 0
+        ? cathayAccs.map((a) => ({ ...a, name: '國泰世華銀行' }))
+        : dr.accounts || [];
+      const totalReserve = accounts.reduce((s, a) => s + (a.balance || 0), 0);
+      const monthlyBudget = dr.monthlyBudget || 0;
+      const monthsCovered = monthlyBudget > 0 ? +(totalReserve / monthlyBudget).toFixed(1) : 0;
+      return { ...dr, accounts, totalReserve, monthsCovered };
+    })(),
     events: raw.events || [],
     history: raw.history || [],
   };

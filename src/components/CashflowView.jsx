@@ -298,16 +298,12 @@ export default function CashflowView({ data, unit, privacy }) {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-center">
             <div className="lg:col-span-4 rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
-              <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>定扣專戶總彈藥</div>
+              <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>國泰世華定扣專戶餘額</div>
               <div className="text-xl font-extrabold num-mono mt-0.5">
                 {fmtMoney(dcaReserve.totalReserve, { unit, privacy })}
               </div>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px] num-mono" style={{ color: 'var(--text-muted)' }}>
-                {(dcaReserve.accounts || []).map((a) => (
-                  <span key={a.name}>
-                    {a.name} {fmtMoney(a.balance, { unit, privacy })}
-                  </span>
-                ))}
+              <div className="text-[11px] mt-2" style={{ color: 'var(--text-muted)' }}>
+                僅採計國泰證券扣款帳戶資金
               </div>
             </div>
 
