@@ -7,6 +7,7 @@ import {
   Flame,
   Database,
   BookOpen,
+  Users,
   Bell,
   Eye,
   EyeOff,
@@ -24,6 +25,7 @@ import CashflowView from './components/CashflowView';
 import DividendCalendarView from './components/DividendCalendarView';
 import FireView from './components/FireView';
 import LedgerView from './components/LedgerView';
+import ManagedFundsView from './components/ManagedFundsView';
 import SettingsView from './components/SettingsView';
 import StressTestModal from './components/StressTestModal';
 import DeltaAttributionModal from './components/DeltaAttributionModal';
@@ -37,6 +39,7 @@ const NAV_ITEMS = [
   { id: 'portfolio', label: '投資戰情', icon: Briefcase },
   { id: 'cashflow', label: '現金流負債', icon: ArrowLeftRight },
   { id: 'ledger', label: '帳務管理', icon: BookOpen },
+  { id: 'managed', label: '代操管理', icon: Users },
   { id: 'calendar', label: '除息日曆', icon: CalendarDays },
   { id: 'fire', label: 'FIRE 與規劃', icon: Flame },
   { id: 'settings', label: '資料中心', icon: Database },
@@ -170,6 +173,7 @@ function normalizePayload(raw) {
     ledgers: raw.ledgers || (raw.ledger ? { [raw.ledger.account?.id || 'ctbc']: raw.ledger } : null),
     ledgerSummaries: raw.ledgerSummaries || {},
     ledgerAccounts: raw.ledgerAccounts || (raw.ledger?.accounts) || [],
+    managedFunds: raw.managedFunds || null,
     events: raw.events || [],
     history: raw.history || [],
   };
@@ -340,6 +344,20 @@ export default function App() {
         desc: `目前定扣儲備金僅夠支撐不到 3 個月（月扣 ${Math.round(data.dcaReserve.monthlyBudget / 10000 * 10) / 10} 萬），建議適時補水`,
         action: () => {
           setActiveTab('cashflow');
+          setShowAlerts(false);
+        },
+      });
+    }
+    const unpaidFloorContribs = (data.managedFunds?.contributions || []).filter((c) => !c.floorPaid);
+    if (unpaidFloorContribs.length > 0) {
+      const unpaidSum = unpaidFloorContribs.reduce((s, c) => s + (c.floorAmount || 0), 0);
+      list.push({
+        id: 'managed-unpaid',
+        level: 'warn',
+        title: `代操資金尚有 ${unpaidFloorContribs.length} 筆期中 2% 保底息未發放`,
+        desc: `合計待補發 $${unpaidSum.toLocaleString()}，點擊前往「代操管理」核對發放`,
+        action: () => {
+          setActiveTab('managed');
           setShowAlerts(false);
         },
       });
@@ -708,6 +726,18 @@ export default function App() {
                       }
                     : prev
                 )
+              }
+            />
+          )}
+          {activeTab === 'managed' && (
+            <ManagedFundsView
+              data={data}
+              unit={unit}
+              privacy={privacy}
+              apiUrl={apiUrl}
+              authToken={authToken}
+              onManagedUpdated={(nextManaged) =>
+                setData((prev) => (prev ? { ...prev, managedFunds: nextManaged } : prev))
               }
             />
           )}
