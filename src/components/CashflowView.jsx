@@ -18,6 +18,7 @@ export default function CashflowView({ data, unit, privacy }) {
   const { latest, bankAccounts, debtItems, futureExpenses, loanSchedule, dcaReserve } = data;
   const [debtSortBy, setDebtSortBy] = useState('amount');
   const [debtSortDir, setDebtSortDir] = useState('desc');
+  const [rateHikeBps, setRateHikeBps] = useState(0); // 0, 25 (1碼), 50 (2碼), 100 (4碼), 150 (6碼)
 
   const toggleDebtSort = (field) => {
     if (debtSortBy === field) setDebtSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
@@ -59,6 +60,21 @@ export default function CashflowView({ data, unit, privacy }) {
     return list;
   }, [debtItems, portfolioYield, debtSortBy, debtSortDir]);
   const totalMonthlyArb = computedDebts.reduce((s, d) => s + d.monthlyArbitrage, 0);
+
+  // Rate Hike Sensitivity (only bank/broker floating-rate debt: 房貸 + 質押 + 信貸, excluding 代操)
+  const floatingDebts = useMemo(
+    () => debtItems.filter((d) => d.category !== '代操'),
+    [debtItems]
+  );
+  const floatingDebtTotal = floatingDebts.reduce((s, d) => s + d.amount, 0);
+  const rateHikePct = rateHikeBps / 100; // e.g., 25 bps -> 0.25%
+  const extraMonthlyInterest = Math.round((floatingDebtTotal * (rateHikePct / 100)) / 12);
+  const extraAnnualInterest = extraMonthlyInterest * 12;
+  const stressedMonthlyArb = totalMonthlyArb - extraMonthlyInterest;
+  const stressedWithSalary = withSalarySurplus - extraMonthlyInterest;
+  const stressedAvgRate = totalDebt > 0
+    ? +((latest.avgLoanRate * totalDebt + rateHikePct * floatingDebtTotal) / totalDebt).toFixed(2)
+    : latest.avgLoanRate;
 
   return (
     <div className="space-y-4">
@@ -269,6 +285,79 @@ export default function CashflowView({ data, unit, privacy }) {
               </tr>
             </tbody>
           </table>
+
+          {/* Rate Hike Sensitivity Stress Test */}
+          <div className="mt-4 pt-3.5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <div className="text-xs font-bold flex items-center gap-1.5">
+                <span style={{ color: 'var(--warn)' }}>⚡</span>
+                央行升息敏感度試算
+                <span className="font-normal text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  (僅計浮動債務 {fmtMoney(floatingDebtTotal, { unit, privacy })}，不含代操)
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { bps: 0, label: '現行' },
+                  { bps: 25, label: '+1碼' },
+                  { bps: 50, label: '+2碼' },
+                  { bps: 100, label: '+4碼' },
+                  { bps: 150, label: '+6碼' },
+                ].map((opt) => (
+                  <button
+                    key={opt.bps}
+                    onClick={() => setRateHikeBps(opt.bps)}
+                    className="px-2 py-0.5 rounded-md text-[11px] font-semibold num-mono transition"
+                    style={{
+                      background: rateHikeBps === opt.bps ? 'var(--accent)' : 'var(--bg-elevated)',
+                      color: rateHikeBps === opt.bps ? '#fff' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="rounded-xl p-2.5" style={{ background: 'var(--bg-elevated)' }}>
+                <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>模擬升息幅度</div>
+                <div className="font-bold num-mono mt-0.5" style={{ color: rateHikeBps > 0 ? 'var(--warn)' : 'var(--text-primary)' }}>
+                  +{rateHikePct.toFixed(2)}%
+                </div>
+                <div className="text-[10px] num-mono" style={{ color: 'var(--text-muted)' }}>
+                  均利 {stressedAvgRate.toFixed(2)}%
+                </div>
+              </div>
+              <div className="rounded-xl p-2.5" style={{ background: 'var(--bg-elevated)' }}>
+                <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>新增利息支出</div>
+                <div className="font-bold num-mono mt-0.5" style={{ color: extraMonthlyInterest > 0 ? 'var(--down)' : 'var(--text-primary)' }}>
+                  {extraMonthlyInterest > 0 ? `-${fmtMoney(extraMonthlyInterest, { unit: 'full', privacy })}` : '$0'}/月
+                </div>
+                <div className="text-[10px] num-mono" style={{ color: 'var(--text-muted)' }}>
+                  年增 {fmtMoney(extraAnnualInterest, { unit, privacy })}
+                </div>
+              </div>
+              <div className="rounded-xl p-2.5" style={{ background: 'var(--bg-elevated)' }}>
+                <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>升息後預估月套利</div>
+                <div className="font-bold num-mono mt-0.5" style={{ color: stressedMonthlyArb >= 0 ? 'var(--up)' : 'var(--down)' }}>
+                  {fmtMoney(stressedMonthlyArb, { unit: 'full', privacy, signed: true })}
+                </div>
+                <div className="text-[10px] num-mono" style={{ color: 'var(--text-muted)' }}>
+                  原 {fmtMoney(totalMonthlyArb, { unit: 'full', privacy, signed: true })}
+                </div>
+              </div>
+              <div className="rounded-xl p-2.5" style={{ background: 'var(--bg-elevated)' }}>
+                <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>加薪資 4.2萬後結餘</div>
+                <div className="font-bold num-mono mt-0.5" style={{ color: stressedWithSalary >= 0 ? 'var(--up)' : 'var(--down)' }}>
+                  {fmtMoney(stressedWithSalary, { unit: 'full', privacy, signed: true })}
+                </div>
+                <div className="text-[10px]" style={{ color: stressedWithSalary >= 0 ? 'var(--text-muted)' : 'var(--down)' }}>
+                  {stressedWithSalary >= 0 ? '仍維持正現金流' : '⚠️ 現金流轉負'}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
