@@ -180,7 +180,16 @@ function normalizePayload(raw) {
 }
 
 export default function App() {
-  const [data, setData] = useState(null);
+  const [authToken, setAuthToken] = useState(() => localStorage.getItem('finhub_auth_token') || '');
+  const [data, setData] = useState(() => {
+    try {
+      if (!localStorage.getItem('finhub_auth_token')) return null;
+      const cached = localStorage.getItem('finhub_cached_data');
+      return cached ? JSON.parse(cached) : null;
+    } catch {
+      return null;
+    }
+  });
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
@@ -191,7 +200,6 @@ export default function App() {
   const [unit, setUnit] = useState(() => localStorage.getItem('finhub_unit') || 'wan');
   const [privacy, setPrivacy] = useState(false);
   const [apiUrl, setApiUrl] = useState(() => localStorage.getItem('finhub_gas_url') || DEFAULT_GAS_URL);
-  const [authToken, setAuthToken] = useState(() => localStorage.getItem('finhub_auth_token') || '');
   const [pinInput, setPinInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [showStressModal, setShowStressModal] = useState(false);
@@ -222,6 +230,7 @@ export default function App() {
 
       if (json && json.error === 'Unauthorized') {
         localStorage.removeItem('finhub_auth_token');
+        localStorage.removeItem('finhub_cached_data');
         setAuthToken('');
         setData(null);
         setAuthError('密碼錯誤，請重新輸入');
@@ -229,9 +238,11 @@ export default function App() {
       }
 
       if (json && json.latest && json.history) {
+        const normalized = normalizePayload(json);
         localStorage.setItem('finhub_auth_token', tokenToUse);
+        try { localStorage.setItem('finhub_cached_data', JSON.stringify(normalized)); } catch {}
         setAuthToken(tokenToUse);
-        setData(normalizePayload(json));
+        setData(normalized);
         return true;
       }
       setAuthError('雲端資料格式異常，請確認 GAS 已發布最新正式版');
@@ -248,7 +259,8 @@ export default function App() {
 
   useEffect(() => {
     if (authToken) {
-      setLoading(true);
+      // If we already have cached data on this unlocked device, open immediately (0ms) and refresh silently!
+      if (!data) setLoading(true);
       loadData(authToken, apiUrl, false);
     }
   }, []);
@@ -267,6 +279,7 @@ export default function App() {
 
   const handleLock = () => {
     localStorage.removeItem('finhub_auth_token');
+    localStorage.removeItem('finhub_cached_data');
     setAuthToken('');
     setData(null);
     setPinInput('');

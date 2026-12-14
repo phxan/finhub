@@ -1,14 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from 'recharts';
-import {
   Users,
   Plus,
   Copy,
@@ -17,7 +8,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Calculator,
-  CalendarCheck,
   RefreshCw,
   Loader2,
   Clock,
@@ -32,8 +22,10 @@ function todayIso() {
   return `${y}-${m}-${day}`;
 }
 
-function round100(n) {
-  return Math.round(n / 100) * 100;
+// Always round UP to the nearest 100 (無條件進位到百位)
+function ceil100(n) {
+  if (!n || n <= 0) return 0;
+  return Math.ceil(n / 100) * 100;
 }
 
 export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToken, onManagedUpdated }) {
@@ -43,8 +35,6 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
   // Scheme B default: 全戶殖利率 × 85%
   const [factorPct, setFactorPct] = useState(mf?.config?.factorPct || 85);
   const [memberFilter, setMemberFilter] = useState('all'); // all | mom | dad | unpaid
-  const [settlePeriod, setSettlePeriod] = useState('may1'); // feb1 | may1 | nov1
-  const [settleYear, setSettleYear] = useState(String(new Date().getFullYear()));
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const [copiedId, setCopiedId] = useState('');
@@ -69,16 +59,16 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
         <Users className="w-10 h-10 mx-auto" style={{ color: 'var(--accent)' }} />
         <div className="text-base font-bold">代操帳戶管理（咕投）尚未啟用</div>
         <p className="text-xs max-w-md mx-auto leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          請將最新版 <code className="px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-elevated)' }}>FinHub_Sync_Engine.gs</code> 貼至 Apps Script 並部署新版本，即可啟用爸媽代操系統化管理，並自動同步回寫「咕投」N3 / Q5 / Y5。
+          請將最新版 <code className="px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-elevated)' }}>FinHub_Sync_Engine.gs</code> 貼至 Apps Script 並部署新版本即可啟用。
         </p>
       </div>
     );
   }
 
   // Scheme B Dynamic Yield Math
-  const baseYield = +(portfolioYield * (factorPct / 100)).toFixed(2); // e.g., 7.04 * 85% = 5.98%
+  const baseYield = +(portfolioYield * (factorPct / 100)).toFixed(2);
   const floorRate = 2.0;
-  const semiAnnualTotalRate = +Math.max(0, (baseYield - floorRate) * 0.8).toFixed(2); // 5/1 + 11/1 combined annual rate
+  const semiAnnualTotalRate = +Math.max(0, (baseYield - floorRate) * 0.8).toFixed(2);
   const parentTotalRate = +(floorRate + semiAnnualTotalRate).toFixed(2);
   const userSpreadRate = +(portfolioYield - parentTotalRate).toFixed(2);
 
@@ -88,41 +78,59 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
   const contributions = mf.contributions || [];
   const payouts = mf.payouts || [];
 
-  const momUnpaidFloor = contributions.filter((c) => c.member === 'mom' && !c.floorPaid).reduce((s, c) => s + c.floorAmount, 0);
-  const dadUnpaidFloor = contributions.filter((c) => c.member === 'dad' && !c.floorPaid).reduce((s, c) => s + c.floorAmount, 0);
+  // Determine next upcoming payout year (since 2026 is fully settled, default to 2027)
+  const nextYear = '2027';
 
-  const momLifetime = payouts.filter((p) => p.member === 'mom').reduce((s, p) => s + p.total, 0);
-  const dadLifetime = payouts.filter((p) => p.member === 'dad').reduce((s, p) => s + p.total, 0);
-
-  // Instant calculator for new contribution (投入當月即算 1 個月: 13 - month)
+  // Instant calculator for new contribution (投入當月即算 1 個月: 13 - month, 無條件進位到百位)
   const formMonth = Number(String(form.date || todayIso()).slice(5, 7)) || 1;
   const formMonths = Math.max(1, Math.min(12, 13 - formMonth));
   const formAmtNum = Number(form.amount) > 0 ? Math.round(Number(form.amount)) : 0;
-  const instantFloorInterest = Math.round((formAmtNum * 0.02 / 12) * formMonths);
-  const instantSingleSemiPayout = Math.round((formAmtNum * (semiAnnualTotalRate / 100) / 12) * formMonths / 2);
+  const instantFloorInterest = ceil100((formAmtNum * 0.02 / 12) * formMonths);
+  const instantSingleSemiPayout = ceil100((formAmtNum * (semiAnnualTotalRate / 100) / 12) * formMonths / 2);
 
-  // Compute exact payout for each member for the selected settlement period & year
-  const calcMemberPeriodPayout = (memberId) => {
-    const memberContribs = contributions.filter((c) => c.member === memberId);
-    const totalPrin = memberContribs.reduce((s, c) => s + c.amount, 0);
-    if (settlePeriod === 'feb1') {
-      // 2/1 guaranteed 2% on full principal carried into year
-      return { principal: totalPrin, amount: Math.round(totalPrin * 0.02) };
-    }
-    // 5/1 or 11/1 weighted by months for each contribution in settleYear (prior-year contributions count as 12 months!)
-    let rawSum = 0;
-    memberContribs.forEach((c) => {
-      const m = c.year === settleYear ? c.months : (c.year < settleYear ? 12 : 0);
-      if (m > 0) {
-        rawSum += (c.amount * (semiAnnualTotalRate / 100) / 12) * m / 2;
-      }
-    });
-    return { principal: totalPrin, amount: round100(rawSum) };
+  // Build side-by-side annual table rows (matching 咕投 layout: 2019..2026 actuals + 2027 estimate)
+  const buildMemberTable = (memberObj) => {
+    const memberPayouts = payouts
+      .filter((p) => p.member === memberObj.id && p.total > 0)
+      .sort((a, b) => a.year.localeCompare(b.year));
+
+    const existingNext = payouts.find((p) => p.member === memberObj.id && p.year === nextYear);
+    const prin = memberObj.principal || 0;
+    const estFeb1 = ceil100(prin * 0.02);
+    const estSemi = ceil100((prin * (semiAnnualTotalRate / 100)) / 2);
+    const nextFeb1 = existingNext?.feb1 || 0;
+    const nextMay1 = existingNext?.may1 || 0;
+    const nextNov1 = existingNext?.nov1 || 0;
+    const nextEstTotal = (nextFeb1 || estFeb1) + (nextMay1 || estSemi) + (nextNov1 || estSemi);
+    const nextEstRate = prin > 0 ? +((nextEstTotal / prin) * 100).toFixed(2) : 0;
+
+    const lifetimeTotal = memberPayouts.reduce((s, p) => s + p.total, 0);
+    const unpaidFloor = contributions
+      .filter((c) => c.member === memberObj.id && !c.floorPaid)
+      .reduce((s, c) => s + ceil100((c.amount * 0.02 / 12) * c.months), 0);
+
+    return {
+      member: memberObj,
+      historyRows: memberPayouts,
+      nextRow: {
+        year: nextYear,
+        principal: prin,
+        feb1: nextFeb1,
+        may1: nextMay1,
+        nov1: nextNov1,
+        estFeb1,
+        estMay1: estSemi,
+        estNov1: estSemi,
+        estTotal: nextEstTotal,
+        estRate: nextEstRate,
+      },
+      lifetimeTotal,
+      unpaidFloor,
+    };
   };
 
-  const momSettle = calcMemberPeriodPayout('mom');
-  const dadSettle = calcMemberPeriodPayout('dad');
-  const totalSettle = momSettle.amount + dadSettle.amount;
+  const momTable = buildMemberTable(mom);
+  const dadTable = buildMemberTable(dad);
 
   const filteredContribs = useMemo(() => {
     return contributions.filter((c) => {
@@ -132,18 +140,6 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
       return true;
     });
   }, [contributions, memberFilter]);
-
-  // Yearly combined chart data (2019-2026+)
-  const yearlyChartData = useMemo(() => {
-    const map = {};
-    payouts.forEach((p) => {
-      if (!map[p.year]) map[p.year] = { year: p.year, mom: 0, dad: 0, total: 0 };
-      if (p.member === 'mom') map[p.year].mom = p.total;
-      else map[p.year].dad = p.total;
-      map[p.year].total = map[p.year].mom + map[p.year].dad;
-    });
-    return Object.values(map).sort((a, b) => a.year.localeCompare(b.year));
-  }, [payouts]);
 
   const callManagedApi = async (payload, okMsg) => {
     setBusy(true);
@@ -209,7 +205,7 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
   const handleToggleFloor = async (c) => {
     await callManagedApi(
       { action: 'managed_toggle_floor', contribId: c.id, floorPaid: !c.floorPaid },
-      !c.floorPaid ? `已標記「${c.date}」2% 期中保底息為已發放` : `已改回未發放狀態`
+      !c.floorPaid ? `已標記「${c.date}」2% 保底息為已發放` : `已改回未發放狀態`
     );
   };
 
@@ -221,22 +217,17 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
     );
   };
 
-  const handleRecordPayout = async () => {
-    const periodLabel = settlePeriod === 'feb1' ? '2/1 保底 2%' : settlePeriod === 'may1' ? '5/1 上半年分潤' : '11/1 下半年分潤';
-    if (!window.confirm(`確認將 ${settleYear} 年 ${periodLabel}（媽媽 ${fmtMoney(momSettle.amount, { unit: 'full' })}、爸爸 ${fmtMoney(dadSettle.amount, { unit: 'full' })}）寫入歷年發放紀錄嗎？`)) {
-      return;
-    }
+  const handleConfirmSinglePayout = async (memberId, memberName, principal, period, amount) => {
+    const label = period === 'feb1' ? '2/1 保證2%' : period === 'may1' ? '5/1 配息' : '11/1 配息';
+    if (!window.confirm(`確認已匯給${memberName} ${nextYear} 年「${label}」${fmtMoney(amount, { unit: 'full' })} 並記錄入表嗎？`)) return;
     await callManagedApi(
       {
         action: 'managed_record_payout',
-        year: settleYear,
-        period: settlePeriod,
-        items: [
-          { member: 'mom', principal: momSettle.principal, amount: momSettle.amount },
-          { member: 'dad', principal: dadSettle.principal, amount: dadSettle.amount },
-        ],
+        year: nextYear,
+        period,
+        items: [{ member: memberId, principal, amount }],
       },
-      `已記錄 ${settleYear} 年 ${periodLabel} 發放成績！`
+      `已記錄${memberName} ${nextYear} 年 ${label}！`
     );
   };
 
@@ -244,6 +235,135 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
     await callManagedApi(
       { action: 'managed_sync_rate', factorPct },
       `已將方案 B 基準 (${baseYield.toFixed(2)}%) 與總本金同步回寫「咕投」N3/Q5/Y5`
+    );
+  };
+
+  const renderMemberSheetCard = (tbl, accentColor) => {
+    const { member, historyRows, nextRow, lifetimeTotal, unpaidFloor } = tbl;
+    const sharePct = totalPrincipal > 0 ? ((member.principal / totalPrincipal) * 100).toFixed(1) : '0.0';
+    return (
+      <div className="fin-card rounded-2xl p-4 overflow-x-auto">
+        {/* Card Header matching 咕投 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: accentColor }} />
+            <span className="text-base font-extrabold">{member.name}損益</span>
+            <span className="text-xs num-mono px-2 py-0.5 rounded-md font-bold" style={{ background: 'var(--bg-elevated)', color: 'var(--text-primary)' }}>
+              總本金 {fmtMoney(member.principal, { unit, privacy })} ({sharePct}%)
+            </span>
+            {unpaidFloor > 0 && (
+              <button
+                onClick={() => setMemberFilter('unpaid')}
+                className="text-[11px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1"
+                style={{ background: 'rgba(245, 158, 11, 0.2)', color: 'var(--warn)' }}
+              >
+                <AlertCircle className="w-3 h-3" />
+                期中 2% 未發 {fmtMoney(unpaidFloor, { unit: 'full', privacy })}
+              </button>
+            )}
+          </div>
+
+          {member.accountNumber && (
+            <button
+              onClick={() => handleCopy(member.id, `${member.name}${member.bankName}`, member.accountNumber)}
+              className="inline-flex items-center gap-1.5 text-[11px] num-mono px-2.5 py-1 rounded-lg border transition hover:opacity-90"
+              style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              title="點擊複製收款帳號"
+            >
+              <span>{member.bankName} ({member.bankCode})</span>
+              <span className="font-bold" style={{ color: 'var(--text-primary)' }}>
+                {privacy ? '••••••••' : member.accountNumber}
+              </span>
+              {copiedId === member.id ? <Check className="w-3 h-3" style={{ color: 'var(--up)' }} /> : <Copy className="w-3 h-3" />}
+            </button>
+          )}
+        </div>
+
+        {/* Familiar 咕投 Annual Table */}
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="border-b" style={{ borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}>
+              <th className="py-2 text-left w-14">年度</th>
+              <th className="py-2 text-right">本金</th>
+              <th className="py-2 text-right">2/1 (保證2%)</th>
+              <th className="py-2 text-right">5/1 (配息)</th>
+              <th className="py-2 text-right">11/1 (配息)</th>
+              <th className="py-2 text-right">年合計</th>
+              <th className="py-2 text-right w-16">年利率</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            {historyRows.map((r) => (
+              <tr key={r.year}>
+                <td className="py-2 num-mono font-semibold" style={{ color: 'var(--text-secondary)' }}>{r.year}</td>
+                <td className="py-2 text-right num-mono">{fmtMoney(r.principal, { unit: 'full', privacy })}</td>
+                <td className="py-2 text-right num-mono">{r.feb1 > 0 ? fmtMoney(r.feb1, { unit: 'full', privacy }) : '—'}</td>
+                <td className="py-2 text-right num-mono" style={{ color: r.may1 > 0 ? 'var(--accent)' : 'var(--text-muted)' }}>
+                  {r.may1 > 0 ? fmtMoney(r.may1, { unit: 'full', privacy }) : '—'}
+                </td>
+                <td className="py-2 text-right num-mono" style={{ color: r.nov1 > 0 ? 'var(--accent)' : 'var(--text-muted)' }}>
+                  {r.nov1 > 0 ? fmtMoney(r.nov1, { unit: 'full', privacy }) : '—'}
+                </td>
+                <td className="py-2 text-right num-mono font-bold">{fmtMoney(r.total, { unit: 'full', privacy })}</td>
+                <td className="py-2 text-right num-mono font-semibold" style={{ color: 'var(--up)' }}>
+                  {r.ratePct.toFixed(2)}%
+                </td>
+              </tr>
+            ))}
+
+            {/* 2027 Projected Row (Scheme B, Ceil to 100) */}
+            <tr style={{ background: 'rgba(56, 189, 248, 0.06)' }}>
+              <td className="py-2.5 num-mono font-bold" style={{ color: 'var(--accent)' }}>
+                {nextRow.year}
+                <span className="block text-[9px] font-normal">預估</span>
+              </td>
+              <td className="py-2.5 text-right num-mono font-semibold">{fmtMoney(nextRow.principal, { unit: 'full', privacy })}</td>
+              {[
+                { key: 'feb1', paid: nextRow.feb1, est: nextRow.estFeb1 },
+                { key: 'may1', paid: nextRow.may1, est: nextRow.estMay1 },
+                { key: 'nov1', paid: nextRow.nov1, est: nextRow.estNov1 },
+              ].map((cell) => (
+                <td key={cell.key} className="py-2.5 text-right num-mono">
+                  {cell.paid > 0 ? (
+                    <span className="font-bold" style={{ color: 'var(--up)' }}>
+                      {fmtMoney(cell.paid, { unit: 'full', privacy })}
+                    </span>
+                  ) : (
+                    <div className="flex flex-col items-end gap-0.5">
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        {fmtMoney(cell.est, { unit: 'full', privacy })}
+                      </span>
+                      <button
+                        onClick={() => handleConfirmSinglePayout(member.id, member.name, nextRow.principal, cell.key, cell.est)}
+                        disabled={busy}
+                        className="text-[9px] px-1.5 py-0.5 rounded font-semibold hover:opacity-90"
+                        style={{ background: 'var(--bg-elevated)', color: 'var(--accent)' }}
+                      >
+                        記錄已發
+                      </button>
+                    </div>
+                  )}
+                </td>
+              ))}
+              <td className="py-2.5 text-right num-mono font-bold" style={{ color: 'var(--accent)' }}>
+                {fmtMoney(nextRow.estTotal, { unit: 'full', privacy })}
+              </td>
+              <td className="py-2.5 text-right num-mono font-bold" style={{ color: 'var(--accent)' }}>
+                {nextRow.estRate.toFixed(2)}%
+              </td>
+            </tr>
+
+            {/* Lifetime Paid Sum Row */}
+            <tr className="font-extrabold" style={{ background: 'var(--bg-elevated)' }}>
+              <td className="py-2.5 px-1" colSpan={5}>歷年累計已發放合計（至 2026 已全數結清）</td>
+              <td className="py-2.5 text-right num-mono text-sm" style={{ color: 'var(--up)' }}>
+                {fmtMoney(lifetimeTotal, { unit: 'full', privacy })}
+              </td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      </div>
     );
   };
 
@@ -266,22 +386,23 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
         </div>
       )}
 
-      {/* Row 1: Scheme B Rate Benchmark Bar */}
-      <div className="fin-card rounded-2xl p-4">
+      {/* Row 1: Compact Scheme B Benchmark Bar */}
+      <div className="fin-card rounded-2xl p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-sm font-bold flex items-center gap-1.5">
               <Users className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              爸媽代操資金系統化管理（方案 B：全戶殖利率 × {factorPct}% 穩健分潤）
+              爸媽代操管理（方案 B：全戶殖利率 × {factorPct}%｜利息無條件進位至百位）
             </div>
             <p className="text-xs mt-0.5 num-mono" style={{ color: 'var(--text-secondary)' }}>
-              全戶殖利率 {portfolioYield.toFixed(2)}% × {factorPct}% = 基準 {baseYield.toFixed(2)}% → 5/11 合計配發率 {semiAnnualTotalRate.toFixed(2)}% ＋ 保底 2.00% ＝{' '}
-              <span className="font-bold" style={{ color: 'var(--up)' }}>爸媽年化 {parentTotalRate.toFixed(2)}%</span>
-              {' ｜ '}您的稅務/風險保留利差 <span className="font-bold" style={{ color: 'var(--accent)' }}>+{userSpreadRate.toFixed(2)}%</span>
+              全戶 {portfolioYield.toFixed(2)}% × {factorPct}% = 基準 {baseYield.toFixed(2)}% → 5/11 配發率 {semiAnnualTotalRate.toFixed(2)}% ＋ 保底 2% ＝{' '}
+              <span className="font-bold" style={{ color: 'var(--up)' }}>年化 {parentTotalRate.toFixed(2)}%</span>
+              {' ｜ '}您的保留利差 <span className="font-bold" style={{ color: 'var(--accent)' }}>+{userSpreadRate.toFixed(2)}%</span>
+              {' ｜ '}總募資 <span className="font-bold">{fmtMoney(totalPrincipal, { unit, privacy })}</span>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <div className="flex items-center gap-2">
               <span style={{ color: 'var(--text-muted)' }}>基準折數</span>
               <input
@@ -291,17 +412,16 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
                 step={5}
                 value={factorPct}
                 onChange={(e) => setFactorPct(Number(e.target.value))}
-                className="w-24 cursor-pointer"
+                className="w-20 cursor-pointer"
                 style={{ accentColor: 'var(--accent)' }}
               />
-              <span className="num-mono font-bold w-10">{factorPct}%</span>
+              <span className="num-mono font-bold w-9">{factorPct}%</span>
             </div>
             <button
               onClick={handleSyncRateToSheet}
               disabled={busy}
               className="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition"
               style={{ background: 'var(--accent)', color: '#fff' }}
-              title="立即將目前方案 B 基準率與總投入本金回寫至理財試算表「咕投」N3 / Q5 / Y5"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
               回寫咕投 N3/Q5/Y5
@@ -310,282 +430,113 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
         </div>
       </div>
 
-      {/* Row 2: Mom & Dad Prestige Shareholder Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {[
-          {
-            m: mom,
-            unpaid: momUnpaidFloor,
-            lifetime: momLifetime,
-            gradient: 'linear-gradient(135deg, #4C1D4B 0%, #7E2268 55%, #A21CAF 100%)',
-            border: 'rgba(240, 171, 252, 0.35)',
-          },
-          {
-            m: dad,
-            unpaid: dadUnpaidFloor,
-            lifetime: dadLifetime,
-            gradient: 'linear-gradient(135deg, #133C29 0%, #166534 55%, #15803D 100%)',
-            border: 'rgba(134, 239, 172, 0.35)',
-          },
-        ].map(({ m, unpaid, lifetime, gradient, border }) => {
-          const sharePct = totalPrincipal > 0 ? ((m.principal / totalPrincipal) * 100).toFixed(1) : '0.0';
-          return (
-            <div
-              key={m.id}
-              className="rounded-2xl p-4 border text-white shadow-lg"
-              style={{ background: gradient, borderColor: border }}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg font-extrabold">{m.name} 代操專戶</span>
-                    <span className="text-[11px] num-mono px-2 py-0.5 rounded-md bg-black/25">
-                      持股佔比 {sharePct}%
-                    </span>
-                  </div>
-                  <div className="text-[11px] opacity-80 mt-0.5">
-                    收款帳戶：{m.bankName} ({m.bankCode})
-                  </div>
-                </div>
-                {unpaid > 0 && (
-                  <button
-                    onClick={() => setMemberFilter('unpaid')}
-                    className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-400 text-black flex items-center gap-1"
-                  >
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    待補發 2% 息 {fmtMoney(unpaid, { unit: 'full', privacy })}
-                  </button>
-                )}
-              </div>
-
-              {m.accountNumber && (
-                <button
-                  onClick={() => handleCopy(m.id, `${m.name}${m.bankName}`, m.accountNumber)}
-                  className="mt-3 w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-black/25 hover:bg-black/35 transition text-left"
-                >
-                  <span className="num-mono text-sm font-bold tracking-widest">
-                    {privacy ? '••••••••••••' : m.accountNumber}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-white/15">
-                    {copiedId === m.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                    {copiedId === m.id ? '已複製' : '複製帳號'}
-                  </span>
-                </button>
-              )}
-
-              <div className="grid grid-cols-3 gap-2 mt-3.5 pt-3 border-t border-white/15">
-                <div>
-                  <div className="text-[10px] opacity-75">目前總投入本金</div>
-                  <div className="text-base font-extrabold num-mono mt-0.5">
-                    {fmtMoney(m.principal, { unit, privacy })}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] opacity-75">歷年累計已領息</div>
-                  <div className="text-base font-extrabold num-mono mt-0.5">
-                    {fmtMoney(lifetime, { unit, privacy })}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] opacity-75">預估年領 (方案B)</div>
-                  <div className="text-base font-bold num-mono mt-0.5">
-                    {fmtMoney(Math.round(m.principal * (parentTotalRate / 100)), { unit, privacy })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+      {/* Row 2: Familiar Side-by-Side 媽媽損益 & 爸爸損益 Annual Tables */}
+      <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4">
+        {renderMemberSheetCard(momTable, '#C026D3')}
+        {renderMemberSheetCard(dadTable, '#16A34A')}
       </div>
 
-      {/* Row 3: Left Instant New-Funds Calculator + Right 2/1, 5/1, 11/1 Settlement Panel */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* New Capital & Instant Interest Calculator */}
-        <form onSubmit={handleAddContrib} className="fin-card rounded-2xl p-4 xl:col-span-7 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="text-sm font-bold flex items-center gap-1.5">
-              <Calculator className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              收到新資金 → 即時試算當下應發利息並入帳
-            </div>
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              當月即算 1 個月（13 − 月份）
-            </span>
+      {/* Row 3: Instant New-Funds Interest Calculator */}
+      <form onSubmit={handleAddContrib} className="fin-card rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-bold flex items-center gap-1.5">
+            <Calculator className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+            收到新資金 → 即時算出當下應發 2% 息並入帳
           </div>
+          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            投入當月即算 1 個月（13 − 月份），金額無條件進位至百位
+          </span>
+        </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 text-xs items-end">
-            <div className="col-span-1 sm:col-span-2">
-              <label className="block text-[10px] mb-1" style={{ color: 'var(--text-secondary)' }}>股東</label>
-              <select
-                value={form.member}
-                onChange={(e) => setForm({ ...form, member: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-xl border"
-                style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-              >
-                <option value="mom">媽媽</option>
-                <option value="dad">爸爸</option>
-              </select>
-            </div>
-            <div className="col-span-1 sm:col-span-3">
-              <label className="block text-[10px] mb-1" style={{ color: 'var(--text-secondary)' }}>投入日期</label>
-              <input
-                type="date"
-                value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-xl border num-mono"
-                style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-                required
-              />
-            </div>
-            <div className="col-span-1 sm:col-span-4">
-              <label className="block text-[10px] mb-1" style={{ color: 'var(--text-secondary)' }}>投入金額 (元)</label>
-              <input
-                type="number"
-                value={form.amount}
-                onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                placeholder="例如：200000"
-                className="w-full px-2.5 py-1.5 rounded-xl border num-mono"
-                style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-                required
-              />
-            </div>
-            <div className="col-span-1 sm:col-span-3">
-              <label className="block text-[10px] mb-1" style={{ color: 'var(--text-secondary)' }}>備註</label>
-              <input
-                type="text"
-                value={form.note}
-                onChange={(e) => setForm({ ...form, note: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-xl border"
-                style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-              />
-            </div>
+        <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 text-xs items-end">
+          <div className="col-span-1 sm:col-span-2">
+            <label className="block text-[10px] mb-1" style={{ color: 'var(--text-secondary)' }}>對象</label>
+            <select
+              value={form.member}
+              onChange={(e) => setForm({ ...form, member: e.target.value })}
+              className="w-full px-2.5 py-1.5 rounded-xl border"
+              style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+            >
+              <option value="mom">媽媽</option>
+              <option value="dad">爸爸</option>
+            </select>
           </div>
-
-          {/* Live Instant Preview Box */}
-          <div className="grid grid-cols-3 gap-2.5 rounded-xl p-3 border" style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}>
-            <div>
-              <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>本年度計息月數</div>
-              <div className="text-base font-extrabold num-mono mt-0.5">{formMonths} 個月</div>
-              <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{formMonth}月投入至12月</div>
-            </div>
-            <div>
-              <div className="text-[10px]" style={{ color: 'var(--warn)' }}>⚡ 當下應發 2% 保底息</div>
-              <div className="text-base font-extrabold num-mono mt-0.5" style={{ color: 'var(--warn)' }}>
-                {fmtMoney(instantFloorInterest, { unit: 'full', privacy })}
-              </div>
-              <div className="text-[10px] num-mono" style={{ color: 'var(--text-muted)' }}>2% ÷ 12 × {formMonths}月</div>
-            </div>
-            <div>
-              <div className="text-[10px]" style={{ color: 'var(--up)' }}>下次 5/1 或 11/1 單次分潤</div>
-              <div className="text-base font-extrabold num-mono mt-0.5" style={{ color: 'var(--up)' }}>
-                {fmtMoney(instantSingleSemiPayout, { unit: 'full', privacy })}
-              </div>
-              <div className="text-[10px] num-mono" style={{ color: 'var(--text-muted)' }}>{semiAnnualTotalRate.toFixed(2)}% ÷ 12 × {formMonths} ÷ 2</div>
-            </div>
+          <div className="col-span-1 sm:col-span-2">
+            <label className="block text-[10px] mb-1" style={{ color: 'var(--text-secondary)' }}>投入日期</label>
+            <input
+              type="date"
+              value={form.date}
+              onChange={(e) => setForm({ ...form, date: e.target.value })}
+              className="w-full px-2.5 py-1.5 rounded-xl border num-mono"
+              style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              required
+            />
           </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-              <input
-                type="checkbox"
-                checked={form.floorPaid}
-                onChange={(e) => setForm({ ...form, floorPaid: e.target.checked })}
-              />
-              當下已將這筆 2% 保底息匯給{form.member === 'mom' ? '媽媽' : '爸爸'}（未勾則自動標記「待發放」）
-            </label>
+          <div className="col-span-1 sm:col-span-3">
+            <label className="block text-[10px] mb-1" style={{ color: 'var(--text-secondary)' }}>投入金額 (元)</label>
+            <input
+              type="number"
+              value={form.amount}
+              onChange={(e) => setForm({ ...form, amount: e.target.value })}
+              placeholder="例如：200000"
+              className="w-full px-2.5 py-1.5 rounded-xl border num-mono"
+              style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              required
+            />
+          </div>
+          <div className="col-span-1 sm:col-span-2">
+            <label className="block text-[10px] mb-1" style={{ color: 'var(--text-secondary)' }}>備註</label>
+            <input
+              type="text"
+              value={form.note}
+              onChange={(e) => setForm({ ...form, note: e.target.value })}
+              className="w-full px-2.5 py-1.5 rounded-xl border"
+              style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+            />
+          </div>
+          <div className="col-span-2 sm:col-span-3">
             <button
               type="submit"
               disabled={busy}
-              className="px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
+              className="w-full py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
               style={{ background: 'var(--accent)', color: '#fff' }}
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               確認投入並回寫「咕投」
             </button>
           </div>
-        </form>
-
-        {/* 2/1, 5/1, 11/1 Settlement Calculator */}
-        <div className="fin-card rounded-2xl p-4 xl:col-span-5 flex flex-col justify-between space-y-3">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-2.5">
-              <div className="text-sm font-bold flex items-center gap-1.5">
-                <CalendarCheck className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                三大發放日一鍵結算
-              </div>
-              <select
-                value={settleYear}
-                onChange={(e) => setSettleYear(e.target.value)}
-                className="px-2 py-1 rounded-lg border text-xs num-mono"
-                style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-              >
-                {['2026', '2027', '2028'].map((y) => (
-                  <option key={y} value={y}>{y} 年</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex gap-1 p-1 rounded-xl mb-3" style={{ background: 'var(--bg-elevated)' }}>
-              {[
-                { id: 'feb1', label: '2/1 保底 2%' },
-                { id: 'may1', label: '5/1 上半年分潤' },
-                { id: 'nov1', label: '11/1 下半年分潤' },
-              ].map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => setSettlePeriod(p.id)}
-                  className="flex-1 py-1.5 rounded-lg text-xs font-bold transition"
-                  style={{
-                    background: settlePeriod === p.id ? 'var(--accent)' : 'transparent',
-                    color: settlePeriod === p.id ? '#fff' : 'var(--text-secondary)',
-                  }}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between p-2.5 rounded-xl" style={{ background: 'var(--bg-elevated)' }}>
-                <span>媽媽本次應匯（本金 {fmtMoney(momSettle.principal, { unit, privacy })}）</span>
-                <span className="num-mono font-extrabold text-sm" style={{ color: 'var(--up)' }}>
-                  {fmtMoney(momSettle.amount, { unit: 'full', privacy })}
-                </span>
-              </div>
-              <div className="flex items-center justify-between p-2.5 rounded-xl" style={{ background: 'var(--bg-elevated)' }}>
-                <span>爸爸本次應匯（本金 {fmtMoney(dadSettle.principal, { unit, privacy })}）</span>
-                <span className="num-mono font-extrabold text-sm" style={{ color: 'var(--up)' }}>
-                  {fmtMoney(dadSettle.amount, { unit: 'full', privacy })}
-                </span>
-              </div>
-              <div className="flex items-center justify-between p-2.5 rounded-xl border font-bold" style={{ borderColor: 'var(--border-strong)' }}>
-                <span>本次合計應備分潤預備金</span>
-                <span className="num-mono text-base" style={{ color: 'var(--accent)' }}>
-                  {fmtMoney(totalSettle, { unit: 'full', privacy })}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            onClick={handleRecordPayout}
-            disabled={busy}
-            className="w-full py-2 rounded-xl text-xs font-bold transition"
-            style={{ background: 'var(--bg-elevated)', color: 'var(--text-primary)', border: '1px solid var(--border-strong)' }}
-          >
-            確認已發放 → 寫入 {settleYear} 年歷史成績單
-          </button>
         </div>
-      </div>
 
-      {/* Row 4: Contributions Detail Table (Every date & amount, zero missed dividends!) */}
+        {/* Live Instant Preview */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 border text-xs" style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}>
+          <div className="flex flex-wrap items-center gap-5 num-mono">
+            <span>
+              計息月數：<strong>{formMonths} 個月</strong>
+            </span>
+            <span>
+              ⚡ 當下應發 2% 息（百位進位）：
+              <strong style={{ color: 'var(--warn)' }}> {fmtMoney(instantFloorInterest, { unit: 'full', privacy })}</strong>
+            </span>
+            <span>
+              單次 5/1 或 11/1 分潤（百位進位）：
+              <strong style={{ color: 'var(--up)' }}> {fmtMoney(instantSingleSemiPayout, { unit: 'full', privacy })}</strong>
+            </span>
+          </div>
+          <label className="flex items-center gap-1.5 cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+            <input
+              type="checkbox"
+              checked={form.floorPaid}
+              onChange={(e) => setForm({ ...form, floorPaid: e.target.checked })}
+            />
+            已同時匯出 2% 保底息
+          </label>
+        </div>
+      </form>
+
+      {/* Row 4: Contribution Date Log (Clear tracking of every date & amount) */}
       <div className="fin-card rounded-2xl p-4 overflow-x-auto">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div>
-            <div className="text-sm font-bold">逐筆投入日期明細與配息檢核表</div>
-            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              清楚追蹤每筆資金投入日期、計息月數、2% 期中保底發放狀態，確保絕不漏發
-            </p>
-          </div>
+          <div className="text-sm font-bold">逐筆資金投入日期明細（確保不漏發配息）</div>
           <div className="flex gap-1 p-0.5 rounded-xl" style={{ background: 'var(--bg-elevated)' }}>
             {[
               { id: 'all', label: `全部 (${contributions.length})` },
@@ -612,29 +563,30 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
           <thead>
             <tr className="border-b" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
               <th className="py-2 text-left">投入日期</th>
-              <th className="py-2 text-left">股東</th>
+              <th className="py-2 text-left">對象</th>
               <th className="py-2 text-right">投入金額</th>
               <th className="py-2 text-right">計息月數</th>
-              <th className="py-2 text-right">2% 保底息</th>
+              <th className="py-2 text-right">2% 保底息 (進百位)</th>
               <th className="py-2 text-center">2% 發放狀態</th>
-              <th className="py-2 text-right">單次 5/11 分潤</th>
+              <th className="py-2 text-right">單次 5/11 分潤 (進百位)</th>
               <th className="py-2 text-left pl-3">備註</th>
               <th className="py-2 text-right">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
             {filteredContribs.map((c) => {
-              const singleSemi = Math.round((c.amount * (semiAnnualTotalRate / 100) / 12) * c.months / 2);
+              const floorCeil = ceil100((c.amount * 0.02 / 12) * c.months);
+              const singleSemi = ceil100((c.amount * (semiAnnualTotalRate / 100) / 12) * c.months / 2);
               return (
                 <tr key={c.id} style={{ background: !c.floorPaid ? 'rgba(245, 158, 11, 0.07)' : 'transparent' }}>
-                  <td className="py-2.5 num-mono">{c.date}</td>
-                  <td className="py-2.5 font-bold">{c.member === 'mom' ? '媽媽' : '爸爸'}</td>
-                  <td className="py-2.5 text-right num-mono font-semibold">{fmtMoney(c.amount, { unit: 'full', privacy })}</td>
-                  <td className="py-2.5 text-right num-mono">{c.months} 個月</td>
-                  <td className="py-2.5 text-right num-mono font-semibold" style={{ color: 'var(--warn)' }}>
-                    {fmtMoney(c.floorAmount, { unit: 'full', privacy })}
+                  <td className="py-2 num-mono">{c.date}</td>
+                  <td className="py-2 font-bold">{c.member === 'mom' ? '媽媽' : '爸爸'}</td>
+                  <td className="py-2 text-right num-mono font-semibold">{fmtMoney(c.amount, { unit: 'full', privacy })}</td>
+                  <td className="py-2 text-right num-mono">{c.months} 個月</td>
+                  <td className="py-2 text-right num-mono font-semibold" style={{ color: 'var(--warn)' }}>
+                    {fmtMoney(floorCeil, { unit: 'full', privacy })}
                   </td>
-                  <td className="py-2.5 text-center">
+                  <td className="py-2 text-center">
                     <button
                       onClick={() => handleToggleFloor(c)}
                       disabled={busy}
@@ -648,17 +600,16 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
                       {c.floorPaid ? '已發放' : '未發放（點此確認）'}
                     </button>
                   </td>
-                  <td className="py-2.5 text-right num-mono font-semibold" style={{ color: 'var(--up)' }}>
+                  <td className="py-2 text-right num-mono font-semibold" style={{ color: 'var(--up)' }}>
                     {fmtMoney(singleSemi, { unit: 'full', privacy })}
                   </td>
-                  <td className="py-2.5 pl-3" style={{ color: 'var(--text-muted)' }}>{c.note}</td>
-                  <td className="py-2.5 text-right">
+                  <td className="py-2 pl-3" style={{ color: 'var(--text-muted)' }}>{c.note}</td>
+                  <td className="py-2 text-right">
                     <button
                       onClick={() => handleDeleteContrib(c)}
                       disabled={busy}
                       className="p-1 rounded-lg hover:opacity-80"
                       style={{ color: 'var(--text-muted)' }}
-                      title="刪除此筆投入"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -669,55 +620,6 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
           </tbody>
         </table>
       </div>
-
-      {/* Row 5: Historical Payouts Chart (2019–2026+) */}
-      {yearlyChartData.length > 0 && (
-        <div className="fin-card rounded-2xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <div className="text-sm font-bold">歷年代操配息成長成績單（媽媽＋爸爸）</div>
-            <span className="text-xs num-mono" style={{ color: 'var(--text-secondary)' }}>
-              累計已發 {fmtMoney(momLifetime + dadLifetime, { unit, privacy })}
-            </span>
-          </div>
-          <div className="h-[220px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={yearlyChartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
-                <XAxis dataKey="year" tick={{ fill: 'var(--text-secondary)', fontSize: 11 }} tickLine={false} axisLine={false} />
-                <YAxis
-                  tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(v) => `${Math.round(v / 10000)}萬`}
-                  width={48}
-                />
-                <Tooltip
-                  cursor={{ fill: 'rgba(148,163,184,0.08)' }}
-                  content={({ active, payload, label }) => {
-                    if (!active || !payload?.length) return null;
-                    const d = payload[0].payload;
-                    return (
-                      <div
-                        className="rounded-xl px-3 py-2 text-xs shadow-xl border space-y-0.5"
-                        style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
-                      >
-                        <div className="font-bold mb-1">{label} 年實領分潤</div>
-                        <div className="num-mono">媽媽：{fmtMoney(d.mom, { unit: 'full', privacy })}</div>
-                        <div className="num-mono">爸爸：{fmtMoney(d.dad, { unit: 'full', privacy })}</div>
-                        <div className="num-mono font-bold pt-1 border-t" style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent)' }}>
-                          合計：{fmtMoney(d.total, { unit: 'full', privacy })}
-                        </div>
-                      </div>
-                    );
-                  }}
-                />
-                <Bar dataKey="mom" stackId="a" fill="#C026D3" radius={[0, 0, 0, 0]} name="媽媽" />
-                <Bar dataKey="dad" stackId="a" fill="#16A34A" radius={[4, 4, 0, 0]} name="爸爸" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
