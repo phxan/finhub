@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Plus,
@@ -144,9 +144,12 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
 
   const [filterMode, setFilterMode] = useState('7d');
   const [search, setSearch] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [pendingWrites, setPendingWrites] = useState(0);
   const [toast, setToast] = useState(null);
   const [copied, setCopied] = useState(false);
+  const writeQueueRef = useRef(Promise.resolve());
+  const pendingCountRef = useRef(0);
+  const toastTimerRef = useRef(null);
 
   // Account info edit
   const [editingAccInfo, setEditingAccInfo] = useState(false);
@@ -178,8 +181,9 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
   });
 
   const showNotice = (type, text) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ type, text });
-    setTimeout(() => setToast(null), 3500);
+    toastTimerRef.current = setTimeout(() => setToast(null), type === 'err' ? 6000 : 3000);
   };
 
   const activeMeta = allAccounts.find((a) => a.id === activeAccountId) || allAccounts[0];
@@ -217,32 +221,48 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
     }
   };
 
-  const callLedgerApi = async (payload, okMsg) => {
-    setBusy(true);
-    try {
-      const targetId = activeAccountId || 'ctbc';
-      const res = await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          token: authToken,
-          accountId: targetId,
-          ...payload,
-        }),
-      });
-      const json = await res.json();
-      if (!json.ok) throw new Error(json.error || '寫入失敗');
-      if (json.ledger && onLedgerUpdated) {
-        onLedgerUpdated(json.accountId || targetId, json.ledger, json.ledgerSummaries);
-      }
-      showNotice('ok', okMsg || `已同步寫回「${acc.name}」帳本`);
-      return json;
-    } catch (err) {
-      showNotice('err', `寫入失敗：${err.message}`);
-      return null;
-    } finally {
-      setBusy(false);
+  const callLedgerApi = (payload, okMsg, optimisticLedger) => {
+    const targetId = activeAccountId || 'ctbc';
+    const targetName = acc.name;
+    // Apply optimistic UI immediately so user never waits and can edit next row right away!
+    if (optimisticLedger && onLedgerUpdated) {
+      onLedgerUpdated(targetId, optimisticLedger);
     }
+
+    pendingCountRef.current += 1;
+    setPendingWrites(pendingCountRef.current);
+
+    const run = async () => {
+      try {
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            token: authToken,
+            accountId: targetId,
+            ...payload,
+          }),
+        });
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || '寫入失敗');
+        // Only apply server snapshot when this is the last queued write, avoiding overwriting newer optimistic edits
+        if (pendingCountRef.current <= 1 && json.ledger && onLedgerUpdated) {
+          onLedgerUpdated(json.accountId || targetId, json.ledger, json.ledgerSummaries);
+        }
+        showNotice('ok', okMsg || `已同步寫回「${targetName}」帳本`);
+        return json;
+      } catch (err) {
+        showNotice('err', `寫入失敗：${err.message}`);
+        return null;
+      } finally {
+        pendingCountRef.current = Math.max(0, pendingCountRef.current - 1);
+        setPendingWrites(pendingCountRef.current);
+      }
+    };
+
+    const chained = writeQueueRef.current.then(run, run);
+    writeQueueRef.current = chained;
+    return chained;
   };
 
   const entries = ledger?.entries || [];
@@ -313,7 +333,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
     return { type: fallbackType, amount: '' };
   };
 
-  const handleAddSubmit = async (e) => {
+  const handleAddSubmit = (e) => {
     e.preventDefault();
     if (!addForm.date || !addForm.title.trim()) {
       showNotice('err', '請填寫日期與科目');
@@ -321,68 +341,124 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
     }
     const today = todayIso();
     const { type, amount } = resolveAmountAndType(addForm.withdraw, addForm.deposit);
-    const res = await callLedgerApi(
+    const title = addForm.title.trim();
+    const date = addForm.date;
+    const isFuture = date > today;
+    const numAmt = amount === '' ? null : Number(amount);
+
+    const optimisticEntries = [
+      ...entries,
+      {
+        rowIndex: -Date.now(),
+        date,
+        title,
+        type,
+        amount: numAmt,
+        balance: ledger.currentBalance,
+        isFuture,
+        isScheduled: isFuture,
+        isPendingAmount: numAmt === null,
+        status: addForm.status,
+      },
+    ].sort((a, b) => a.date.localeCompare(b.date));
+
+    setAddForm({ date: todayIso(), title: '', withdraw: '', deposit: '', status: 'normal' });
+    setShowAddForm(false);
+
+    callLedgerApi(
       {
         action: 'ledger_add',
         entry: {
-          date: addForm.date,
-          title: addForm.title.trim(),
+          date,
+          title,
           type,
           amount,
-          scheduled: addForm.date > today,
+          scheduled: isFuture,
           status: addForm.status,
         },
       },
-      `已依日期插入並寫回「${acc.name}」`
+      `已依日期插入並寫回「${acc.name}」`,
+      { ...ledger, entries: optimisticEntries }
     );
-    if (res) {
-      setAddForm({ date: todayIso(), title: '', withdraw: '', deposit: '', status: 'normal' });
-      setShowAddForm(false);
-    }
   };
 
-  const handleSaveEdit = async () => {
+  const handleSaveEdit = () => {
     if (!editingRow || !editingRow.title.trim()) return;
     const today = todayIso();
     const { type, amount } = resolveAmountAndType(editingRow.withdraw, editingRow.deposit, editingRow.origType);
-    const res = await callLedgerApi(
+    const rowToSave = { ...editingRow };
+    const title = rowToSave.title.trim();
+    const date = rowToSave.date;
+    const isFuture = date > today;
+    const numAmt = amount === '' ? null : Number(amount);
+
+    // Close edit row immediately and show updated values optimistically!
+    setEditingRow(null);
+    const optimisticEntries = entries
+      .map((r) =>
+        r.rowIndex === rowToSave.rowIndex
+          ? {
+              ...r,
+              date,
+              title,
+              type,
+              amount: numAmt,
+              isFuture,
+              isScheduled: isFuture,
+              isPendingAmount: numAmt === null,
+              status: rowToSave.status,
+            }
+          : r
+      )
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    callLedgerApi(
       {
         action: 'ledger_update',
-        rowIndex: editingRow.rowIndex,
+        rowIndex: rowToSave.rowIndex,
         entry: {
-          date: editingRow.date,
-          title: editingRow.title.trim(),
+          date,
+          title,
           type,
           amount,
-          scheduled: editingRow.date > today,
-          status: editingRow.status,
+          scheduled: isFuture,
+          status: rowToSave.status,
         },
       },
-      `已更新並寫回「${acc.name}」`
+      `已更新並寫回「${acc.name}」`,
+      { ...ledger, entries: optimisticEntries }
     );
-    if (res) setEditingRow(null);
   };
 
-  const handleDeleteRow = async (row) => {
+  const handleDeleteRow = (row) => {
     if (!window.confirm(`確定要刪除「${row.date} ${row.title}」嗎？`)) return;
-    await callLedgerApi(
+    const optimisticEntries = entries.filter((r) => r.rowIndex !== row.rowIndex);
+    callLedgerApi(
       { action: 'ledger_delete', rowIndex: row.rowIndex },
-      '已刪除該列並自動更新結餘'
+      '已刪除該列並自動更新結餘',
+      { ...ledger, entries: optimisticEntries }
     );
   };
 
-  const handleToggleRule = async (rule) => {
-    await callLedgerApi(
-      { action: 'recurring_toggle', ruleId: rule.id, enabled: !rule.enabled },
-      !rule.enabled ? `已啟用「${rule.title}」循環生成` : `已停用「${rule.title}」循環生成`
+  const handleToggleRule = (rule) => {
+    const nextEnabled = !rule.enabled;
+    const optimisticRules = (ledger.recurringRules || []).map((r) =>
+      r.id === rule.id ? { ...r, enabled: nextEnabled } : r
+    );
+    callLedgerApi(
+      { action: 'recurring_toggle', ruleId: rule.id, enabled: nextEnabled },
+      nextEnabled ? `已啟用「${rule.title}」循環生成` : `已停用「${rule.title}」循環生成`,
+      { ...ledger, recurringRules: optimisticRules }
     );
   };
 
-  const handleDeleteRule = async (rule) => {
+  const handleDeleteRule = (rule) => {
     if (!window.confirm(`確定要刪除循環規則「${rule.title}」嗎？`)) return;
-    await callLedgerApi(
+    const optimisticRules = (ledger.recurringRules || []).filter((r) => r.id !== rule.id);
+    callLedgerApi(
       { action: 'recurring_delete', ruleId: rule.id },
-      `已刪除循環規則「${rule.title}」`
+      `已刪除循環規則「${rule.title}」`,
+      { ...ledger, recurringRules: optimisticRules }
     );
   };
 
@@ -414,26 +490,27 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
     setShowRuleForm(true);
   };
 
-  const handleSaveRule = async (e) => {
+  const handleSaveRule = (e) => {
     e.preventDefault();
     if (!ruleForm.title.trim()) return;
     const { type, amount } = resolveAmountAndType(ruleForm.withdraw, ruleForm.deposit, ruleForm.origType || 'withdraw');
-    const res = await callLedgerApi(
+    const saved = { ...ruleForm };
+    setShowRuleForm(false);
+    callLedgerApi(
       {
         action: 'recurring_save',
         rule: {
-          id: ruleForm.id || undefined,
-          title: ruleForm.title.trim(),
-          dayOfMonth: Number(ruleForm.dayOfMonth) || 1,
+          id: saved.id || undefined,
+          title: saved.title.trim(),
+          dayOfMonth: Number(saved.dayOfMonth) || 1,
           type,
           amount,
-          enabled: ruleForm.enabled !== false,
-          note: ruleForm.note.trim(),
+          enabled: saved.enabled !== false,
+          note: saved.note.trim(),
         },
       },
-      ruleForm.id ? `已更新循環規則「${ruleForm.title.trim()}」` : `已新增循環規則「${ruleForm.title.trim()}」`
+      saved.id ? `已更新循環規則「${saved.title.trim()}」` : `已新增循環規則「${saved.title.trim()}」`
     );
-    if (res) setShowRuleForm(false);
   };
 
   const handleGenerateNext = async () => {
@@ -508,19 +585,37 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
           })}
         </div>
 
-        {toast && (
-          <div
-            className="text-xs font-semibold px-3 py-1.5 rounded-xl border flex items-center gap-1.5"
-            style={{
-              background: toast.type === 'err' ? 'var(--down-bg)' : 'var(--up-bg)',
-              color: toast.type === 'err' ? 'var(--down)' : 'var(--up)',
-              borderColor: 'var(--border-strong)',
-            }}
-          >
-            {toast.type === 'err' ? <AlertCircle className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
-            {toast.text}
-          </div>
-        )}
+      {/* Fixed Bottom-Right Floating Sync Status & Toast (Always Visible!) */}
+      {(pendingWrites > 0 || toast) && (
+        <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2 pointer-events-none">
+          {pendingWrites > 0 && (
+            <div
+              className="pointer-events-auto text-xs font-semibold px-3.5 py-2 rounded-xl border shadow-2xl flex items-center gap-2"
+              style={{
+                background: 'var(--bg-sidebar)',
+                color: 'var(--accent)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              背景同步寫回試算表中（{pendingWrites} 筆），您可繼續編輯其他列
+            </div>
+          )}
+          {toast && (
+            <div
+              className="pointer-events-auto text-xs font-semibold px-3.5 py-2 rounded-xl border shadow-2xl flex items-center gap-1.5 max-w-sm"
+              style={{
+                background: 'var(--bg-sidebar)',
+                color: toast.type === 'err' ? 'var(--down)' : 'var(--up)',
+                borderColor: toast.type === 'err' ? 'var(--down)' : 'var(--up)',
+              }}
+            >
+              {toast.type === 'err' ? <AlertCircle className="w-4 h-4 shrink-0" /> : <Check className="w-4 h-4 shrink-0" />}
+              <span>{toast.text}</span>
+            </div>
+          )}
+        </div>
+      )}
       </div>
 
       {/* Loading state for lazy-loaded bank tabs */}
@@ -542,7 +637,6 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   onClick={() => setShowAddForm((v) => !v)}
-                  disabled={busy}
                   className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
                   style={{ background: brand.primary, color: '#fff' }}
                 >
@@ -646,11 +740,10 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                       />
                       <button
                         type="submit"
-                        disabled={busy}
                         className="px-3 py-1.5 rounded-xl font-bold shrink-0"
                         style={{ background: brand.primary, color: '#fff' }}
                       >
-                        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                        <Check className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -754,11 +847,10 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                             <div className="flex items-center justify-end gap-1">
                               <button
                                 onClick={handleSaveEdit}
-                                disabled={busy}
                                 className="p-1 rounded-lg"
                                 style={{ background: brand.primary, color: '#fff' }}
                               >
-                                {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                                <Check className="w-3 h-3" />
                               </button>
                               <button
                                 onClick={() => setEditingRow(null)}
@@ -867,7 +959,6 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                                   status: row.status || 'normal',
                                 })
                               }
-                              disabled={busy}
                               className="p-1 rounded-lg hover:opacity-80"
                               style={{ color: 'var(--text-secondary)' }}
                               title="編輯"
@@ -876,7 +967,6 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                             </button>
                             <button
                               onClick={() => handleDeleteRow(row)}
-                              disabled={busy}
                               className="p-1 rounded-lg hover:opacity-80"
                               style={{ color: 'var(--text-muted)' }}
                               title="刪除"
@@ -979,7 +1069,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                       className="w-full px-2 py-1 rounded-lg bg-black/30 border border-white/25 num-mono text-white"
                     />
                   </div>
-                  <button type="submit" disabled={busy} className="px-2.5 py-1 rounded-lg bg-white text-black font-bold">
+                  <button type="submit" className="px-2.5 py-1 rounded-lg bg-white text-black font-bold">
                     儲存
                   </button>
                   <button type="button" onClick={() => setEditingAccInfo(false)} className="px-2 py-1 rounded-lg bg-black/30">
@@ -1022,7 +1112,6 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={handleSyncDividends}
-                  disabled={busy}
                   className="px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition"
                   style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--up)' }}
                 >
@@ -1032,11 +1121,10 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                 {acc.mode !== 'split' ? (
                   <button
                     onClick={handleGenerateNext}
-                    disabled={busy}
                     className="px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition"
                     style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
                   >
-                    {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <Sparkles className="w-3.5 h-3.5" />
                     補齊次 2 期循環
                   </button>
                 ) : (
@@ -1048,7 +1136,6 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
               {acc.mode !== 'split' && (
                 <button
                   onClick={handleRepairFormulas}
-                  disabled={busy}
                   className="w-full px-3 py-1.5 rounded-xl text-[11px] font-medium flex items-center justify-center gap-1.5 border transition"
                   style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
                 >
@@ -1132,7 +1219,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                       <button type="button" onClick={() => setShowRuleForm(false)} className="px-2.5 py-1 rounded-lg" style={{ color: 'var(--text-muted)' }}>
                         取消
                       </button>
-                      <button type="submit" disabled={busy} className="px-3 py-1 rounded-lg font-bold" style={{ background: brand.primary, color: '#fff' }}>
+                      <button type="submit" className="px-3 py-1 rounded-lg font-bold" style={{ background: brand.primary, color: '#fff' }}>
                         {ruleForm.id ? '儲存修改' : '加入循環'}
                       </button>
                     </div>
@@ -1170,7 +1257,6 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            disabled={busy}
                             onClick={() => openEditRule(r)}
                             className="p-1 rounded-lg hover:opacity-80"
                             style={{ color: 'var(--text-secondary)' }}
@@ -1180,7 +1266,6 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                           </button>
                           <button
                             type="button"
-                            disabled={busy}
                             onClick={() => handleToggleRule(r)}
                             className="px-2 py-1 rounded-lg text-[10px] font-bold transition"
                             style={{
@@ -1192,7 +1277,6 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                           </button>
                           <button
                             type="button"
-                            disabled={busy}
                             onClick={() => handleDeleteRule(r)}
                             className="p-1 rounded-lg hover:opacity-80"
                             style={{ color: 'var(--text-muted)' }}
