@@ -510,6 +510,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
       {
         action: 'ledger_update',
         rowIndex: rowToSave.rowIndex,
+        match: { date: rowToSave.origDate || rowToSave.date, title: rowToSave.origTitle ?? rowToSave.title },
         entry: {
           date,
           title,
@@ -528,7 +529,11 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
     if (!window.confirm(`確定要刪除「${row.date} ${row.title}」嗎？`)) return;
     const optimisticEntries = entries.filter((r) => r.rowIndex !== row.rowIndex);
     callLedgerApi(
-      { action: 'ledger_delete', rowIndex: row.rowIndex },
+      {
+        action: 'ledger_delete',
+        rowIndex: row.rowIndex,
+        match: { date: row.date, title: row.title },
+      },
       '已刪除該列並自動更新結餘',
       { ...ledger, entries: optimisticEntries }
     );
@@ -1043,6 +1048,8 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                     rowIndex: row.rowIndex,
                                     date: row.date,
                                     title: row.title,
+                                    origDate: row.date,
+                                    origTitle: row.title,
                                     withdraw: row.type === 'withdraw' && row.amount !== null ? String(row.amount) : '',
                                     deposit: row.type === 'deposit' && row.amount !== null ? String(row.amount) : '',
                                     origType: row.type,
@@ -1067,6 +1074,8 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                     rowIndex: row.rowIndex,
                                     date: row.date,
                                     title: row.title,
+                                    origDate: row.date,
+                                    origTitle: row.title,
                                     withdraw: '',
                                     deposit: '',
                                     origType: row.type,
@@ -1098,6 +1107,8 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                   rowIndex: row.rowIndex,
                                   date: row.date,
                                   title: row.title,
+                                  origDate: row.date,
+                                  origTitle: row.title,
                                   withdraw: row.type === 'withdraw' && row.amount !== null ? String(row.amount) : '',
                                   deposit: row.type === 'deposit' && row.amount !== null ? String(row.amount) : '',
                                   origType: row.type,
