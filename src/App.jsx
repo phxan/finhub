@@ -168,6 +168,8 @@ function normalizePayload(raw) {
     })(),
     ledger: raw.ledger || null,
     ledgers: raw.ledgers || (raw.ledger ? { [raw.ledger.account?.id || 'ctbc']: raw.ledger } : null),
+    ledgerSummaries: raw.ledgerSummaries || {},
+    ledgerAccounts: raw.ledgerAccounts || (raw.ledger?.accounts) || [],
     events: raw.events || [],
     history: raw.history || [],
   };
@@ -695,13 +697,14 @@ export default function App() {
               privacy={privacy}
               apiUrl={apiUrl}
               authToken={authToken}
-              onLedgerUpdated={(accountId, nextLedger) =>
+              onLedgerUpdated={(accountId, nextLedger, nextSummaries) =>
                 setData((prev) =>
                   prev
                     ? {
                         ...prev,
                         ledger: accountId === 'ctbc' ? nextLedger : prev.ledger,
                         ledgers: { ...(prev.ledgers || {}), [accountId]: nextLedger },
+                        ledgerSummaries: nextSummaries ? { ...(prev.ledgerSummaries || {}), ...nextSummaries } : prev.ledgerSummaries,
                       }
                     : prev
                 )
