@@ -13,6 +13,8 @@ import {
   AlertCircle,
   Loader2,
   Sparkles,
+  Download,
+  CheckCircle2,
 } from 'lucide-react';
 import { fmtMoney } from '../utils/format';
 
@@ -24,9 +26,18 @@ function todayIso() {
   return `${y}-${m}-${day}`;
 }
 
+function daysAgoIso(days) {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onLedgerUpdated }) {
   const ledger = data.ledger;
-  const [filterMode, setFilterMode] = useState('all'); // all | future | pending | settled
+  const [filterMode, setFilterMode] = useState('1m'); // 1m | 3m | 1y | future | pending
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null); // { type: 'ok' | 'err', text }
@@ -39,6 +50,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
     type: 'withdraw',
     amount: '',
     scheduled: false,
+    status: 'normal',
   });
 
   // Inline editing existing row
@@ -85,20 +97,25 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
   };
 
   const entries = ledger?.entries || [];
-  const pendingCount = useMemo(() => entries.filter((e) => e.isPendingAmount).length, [entries]);
+  const pendingOrEstCount = useMemo(
+    () => entries.filter((e) => e.isPendingAmount || e.status === 'estimated').length,
+    [entries]
+  );
   const futureCount = useMemo(() => entries.filter((e) => e.isFuture).length, [entries]);
 
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return [...entries]
-      .reverse() // newest & future on top
-      .filter((e) => {
-        if (filterMode === 'future' && !e.isFuture) return false;
-        if (filterMode === 'pending' && !e.isPendingAmount) return false;
-        if (filterMode === 'settled' && e.isFuture) return false;
-        if (q && !e.title.toLowerCase().includes(q) && !e.date.includes(q)) return false;
-        return true;
-      });
+    const cutoff1m = daysAgoIso(31);
+    const cutoff3m = daysAgoIso(92);
+    // Chronological order: earliest -> latest (matches passbook & Google Sheets habit)
+    return entries.filter((e) => {
+      if (filterMode === '1m' && !e.isFuture && e.date < cutoff1m) return false;
+      if (filterMode === '3m' && !e.isFuture && e.date < cutoff3m) return false;
+      if (filterMode === 'future' && !e.isFuture) return false;
+      if (filterMode === 'pending' && !e.isPendingAmount && e.status !== 'estimated') return false;
+      if (q && !e.title.toLowerCase().includes(q) && !e.date.includes(q)) return false;
+      return true;
+    });
   }, [entries, filterMode, search]);
 
   if (!ledger) {
@@ -130,12 +147,13 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
           type: addForm.type,
           amount: addForm.amount === '' ? '' : Number(addForm.amount),
           scheduled: isFuture || addForm.scheduled,
+          status: addForm.status,
         },
       },
       '已依日期插入並同步寫回中國信託帳本'
     );
     if (res) {
-      setAddForm({ date: todayIso(), title: '', type: 'withdraw', amount: '', scheduled: false });
+      setAddForm({ date: todayIso(), title: '', type: 'withdraw', amount: '', scheduled: false, status: 'normal' });
       setShowAddForm(false);
     }
   };
@@ -153,6 +171,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
           type: editingRow.type,
           amount: editingRow.amount === '' ? '' : Number(editingRow.amount),
           scheduled: editingRow.date > today ? true : false,
+          status: editingRow.status,
         },
       },
       '已更新並寫回中國信託帳本'
@@ -208,14 +227,29 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
   const handleGenerateNext = async () => {
     const res = await callLedgerApi(
       { action: 'recurring_generate' },
-      '已檢查並補齊次期循環項目'
+      '已檢查並補齊次 2 期循環項目'
     );
     if (res) {
       showNotice(
         'ok',
         res.generatedCount > 0
-          ? `已自動生成 ${res.generatedCount} 筆次期循環預約！`
-          : '本期與次期循環項目皆已齊全，無須補建'
+          ? `已自動生成 ${res.generatedCount} 筆次期 / 次次期循環預約！`
+          : '次 2 期循環項目皆已齊全，無須補建'
+      );
+    }
+  };
+
+  const handleSyncDividends = async () => {
+    const res = await callLedgerApi(
+      { action: 'ledger_sync_dividends' },
+      '已同步證券配息預告'
+    );
+    if (res) {
+      showNotice(
+        'ok',
+        res.generatedCount > 0
+          ? `已自動從配息表匯入 ${res.generatedCount} 筆中信初估配息！`
+          : '目前中信未來配息皆已在帳上，無新增項目'
       );
     }
   };
@@ -246,7 +280,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
             </button>
           ))}
           <span className="text-[11px] px-2 py-1 rounded-lg" style={{ color: 'var(--text-muted)', background: 'var(--bg-elevated)' }}>
-            顯示近 1 年＋未來預約（結餘含完整歷史）
+            由早至今排序｜預設顯示近 1 個月＋未來預約
           </span>
         </div>
 
@@ -293,8 +327,8 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
           <div className="text-2xl font-extrabold num-mono mt-1" style={{ color: 'var(--accent)' }}>
             {fmtMoney(ledger.projectedBalance, { unit: 'full', privacy })}
           </div>
-          <div className="text-[11px] mt-0.5" style={{ color: pendingCount > 0 ? 'var(--warn)' : 'var(--text-muted)' }}>
-            {pendingCount > 0 ? `另有 ${pendingCount} 筆金額待確認` : '所有已排程項目皆已填妥金額'}
+          <div className="text-[11px] mt-0.5" style={{ color: pendingOrEstCount > 0 ? 'var(--warn)' : 'var(--text-muted)' }}>
+            {pendingOrEstCount > 0 ? `另有 ${pendingOrEstCount} 筆待填金額或初估配息` : '所有已排程項目皆已確認實際金額'}
           </div>
         </div>
       </div>
@@ -329,10 +363,20 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
             disabled={busy}
             className="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition"
             style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-            title="依已啟用的循環規則，自動補齊尚未建立的次期預約"
+            title="依已啟用的循環規則，自動確保帳上同時有次期與次次期預約"
           >
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            補齊次期循環
+            補齊次 2 期循環
+          </button>
+          <button
+            onClick={handleSyncDividends}
+            disabled={busy}
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition"
+            style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--up)' }}
+            title="自動從「證券資料總表 / 配息」抓取帳戶為中國信託的未來配息，以初估狀態寫入"
+          >
+            <Download className="w-3.5 h-3.5" />
+            匯入中信配息
           </button>
           <button
             onClick={handleRepairFormulas}
@@ -349,10 +393,11 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex gap-1 p-0.5 rounded-xl" style={{ background: 'var(--bg-elevated)' }}>
             {[
-              { id: 'all', label: `全部 (${entries.length})` },
-              { id: 'future', label: `未來預約 (${futureCount})` },
-              { id: 'pending', label: `待填金額 (${pendingCount})` },
-              { id: 'settled', label: '已入帳' },
+              { id: '1m', label: '近 1 月' },
+              { id: '3m', label: '近 3 月' },
+              { id: '1y', label: `近 1 年 (${entries.length})` },
+              { id: 'future', label: `未來 (${futureCount})` },
+              { id: 'pending', label: `待確認/初估 (${pendingOrEstCount})` },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -465,7 +510,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                 中國信託每月自動循環規則
               </div>
               <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                本期扣款日一過，系統自動生成下個月的預約列；若貸款還清或基金停扣，關閉右側開關即可停止自動生成。
+                本期扣款日一過，系統自動確保帳上同時有「次期＋次次期」共 2 期預約；若貸款還清或基金停扣，關閉右側開關即可停止自動生成。
               </p>
             </div>
             <button onClick={() => setShowRecurring(false)} style={{ color: 'var(--text-muted)' }}>
@@ -626,7 +671,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                       />
                     </td>
                     <td className="py-2 pr-2" colSpan={2}>
-                      <div className="flex items-center gap-1.5 justify-end">
+                      <div className="flex flex-wrap items-center gap-1.5 justify-end">
                         <select
                           value={editingRow.type}
                           onChange={(e) => setEditingRow({ ...editingRow, type: e.target.value })}
@@ -645,6 +690,16 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                           style={{ background: 'var(--bg-card)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
                           onKeyDown={(e) => { if (e.key === 'Enter') handleSaveEdit(); }}
                         />
+                        <select
+                          value={editingRow.status || 'normal'}
+                          onChange={(e) => setEditingRow({ ...editingRow, status: e.target.value })}
+                          className="px-2 py-1 rounded-lg border text-xs"
+                          style={{ background: 'var(--bg-card)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                        >
+                          <option value="normal">一般</option>
+                          <option value="estimated">初估金額</option>
+                          <option value="confirmed">實際已確認</option>
+                        </select>
                       </div>
                     </td>
                     <td className="py-2 text-right num-mono" style={{ color: 'var(--text-muted)' }}>—</td>
@@ -696,6 +751,30 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                           <Clock className="w-2.5 h-2.5" /> 預約
                         </span>
                       )}
+                      {row.status === 'estimated' && !row.isPendingAmount && (
+                        <button
+                          onClick={() =>
+                            setEditingRow({
+                              rowIndex: row.rowIndex,
+                              date: row.date,
+                              title: row.title,
+                              type: row.type,
+                              amount: row.amount !== null ? String(row.amount) : '',
+                              status: 'confirmed',
+                            })
+                          }
+                          className="text-[10px] px-1.5 py-0.5 rounded font-bold cursor-pointer"
+                          style={{ background: 'rgba(245, 158, 11, 0.18)', color: 'var(--warn)' }}
+                          title="此為配息初估金額；收到分配書後點擊填入實際金額並確認"
+                        >
+                          初估（點此填入實領）
+                        </button>
+                      )}
+                      {row.status === 'confirmed' && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded font-semibold" style={{ background: 'var(--up-bg)', color: 'var(--up)' }}>
+                          <CheckCircle2 className="w-2.5 h-2.5" /> 實際
+                        </span>
+                      )}
                       {row.isPendingAmount && (
                         <button
                           onClick={() =>
@@ -705,6 +784,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                               title: row.title,
                               type: row.type,
                               amount: '',
+                              status: 'confirmed',
                             })
                           }
                           className="text-[10px] px-1.5 py-0.5 rounded font-bold cursor-pointer"
@@ -738,6 +818,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                             title: row.title,
                             type: row.type,
                             amount: row.amount !== null ? String(row.amount) : '',
+                            status: row.status || 'normal',
                           })
                         }
                         disabled={busy}
