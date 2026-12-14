@@ -137,6 +137,16 @@ function todayIso() {
   return `${y}-${m}-${day}`;
 }
 
+const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+
+function getWeekdayInfo(dateStr) {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return { label: '', isWeekend: false };
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const wd = dt.getDay();
+  return { label: `(${WEEKDAYS_ZH[wd]})`, isWeekend: wd === 0 || wd === 6 };
+}
+
 function daysAgoIso(days) {
   const d = new Date();
   d.setDate(d.getDate() - days);
@@ -836,7 +846,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                    <th className="py-2 text-left w-24">日期</th>
+                    <th className="py-2 text-left w-32">日期</th>
                     <th className="py-2 text-left">科目</th>
                     <th className="py-2 text-right w-20">提款</th>
                     <th className="py-2 text-right w-20">存款</th>
@@ -950,7 +960,26 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                         }}
                       >
                         <td className="py-2 num-mono text-[11px] whitespace-nowrap" style={{ color: row.isFuture ? brand.accentLight : 'var(--text-secondary)' }}>
-                          {row.date}
+                          {(() => {
+                            const wd = getWeekdayInfo(row.date);
+                            return (
+                              <span className="inline-flex items-center gap-1">
+                                <span>{row.date}</span>
+                                {wd.label && (
+                                  <span
+                                    className="text-[10px] font-semibold px-1 rounded"
+                                    style={{
+                                      color: wd.isWeekend ? 'var(--warn)' : 'var(--text-muted)',
+                                      background: wd.isWeekend ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
+                                    }}
+                                    title={wd.isWeekend ? '遇假日，銀行扣款/入帳可能順延至次營業日' : ''}
+                                  >
+                                    {wd.label}
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td className="py-2 pr-2">
                           <div className="flex flex-wrap items-center gap-1">
