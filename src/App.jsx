@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Flame,
   Database,
+  BookOpen,
   Bell,
   Eye,
   EyeOff,
@@ -22,6 +23,7 @@ import PortfolioView from './components/PortfolioView';
 import CashflowView from './components/CashflowView';
 import DividendCalendarView from './components/DividendCalendarView';
 import FireView from './components/FireView';
+import LedgerView from './components/LedgerView';
 import SettingsView from './components/SettingsView';
 import StressTestModal from './components/StressTestModal';
 import DeltaAttributionModal from './components/DeltaAttributionModal';
@@ -34,6 +36,7 @@ const NAV_ITEMS = [
   { id: 'overview', label: '總覽戰情', icon: LayoutDashboard },
   { id: 'portfolio', label: '投資戰情', icon: Briefcase },
   { id: 'cashflow', label: '現金流負債', icon: ArrowLeftRight },
+  { id: 'ledger', label: '帳務管理', icon: BookOpen },
   { id: 'calendar', label: '除息日曆', icon: CalendarDays },
   { id: 'fire', label: 'FIRE 與規劃', icon: Flame },
   { id: 'settings', label: '資料中心', icon: Database },
@@ -163,6 +166,7 @@ function normalizePayload(raw) {
       const monthsCovered = monthlyBudget > 0 ? +(totalReserve / monthlyBudget).toFixed(1) : 0;
       return { ...dr, accounts, totalReserve, monthsCovered };
     })(),
+    ledger: raw.ledger || null,
     events: raw.events || [],
     history: raw.history || [],
   };
@@ -683,6 +687,16 @@ export default function App() {
           )}
           {activeTab === 'portfolio' && <PortfolioView data={data} unit={unit} privacy={privacy} />}
           {activeTab === 'cashflow' && <CashflowView data={data} unit={unit} privacy={privacy} />}
+          {activeTab === 'ledger' && (
+            <LedgerView
+              data={data}
+              unit={unit}
+              privacy={privacy}
+              apiUrl={apiUrl}
+              authToken={authToken}
+              onLedgerUpdated={(nextLedger) => setData((prev) => (prev ? { ...prev, ledger: nextLedger } : prev))}
+            />
+          )}
           {activeTab === 'calendar' && <DividendCalendarView data={data} unit={unit} privacy={privacy} />}
           {activeTab === 'fire' && <FireView data={data} unit={unit} privacy={privacy} />}
           {activeTab === 'settings' && (
