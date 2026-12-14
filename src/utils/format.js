@@ -37,3 +37,51 @@ export function monthsBetween(fromDate, toDate) {
   if (isNaN(a.getTime()) || isNaN(b.getTime())) return 0;
   return Math.max(0, (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth()));
 }
+
+/**
+ * Scan all loaded bank ledgers for any account whose running balance will dip below $0
+ * within the next `days` days (chronological simulation, catches mid-week overdrafts).
+ */
+export function detectOverdrafts(ledgersMap, days = 7) {
+  if (!ledgersMap) return [];
+  const now = new Date();
+  const fmtIso = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayStr = fmtIso(now);
+  const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  const endStr = fmtIso(endDate);
+
+  const warnings = [];
+  Object.values(ledgersMap).forEach((ledger) => {
+    if (!ledger || !ledger.account) return;
+    let running = Number(ledger.currentBalance || 0);
+    const upcoming = (ledger.entries || [])
+      .filter((e) => e.date > todayStr && e.date <= endStr && e.amount !== null && e.amount > 0)
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    let minBal = running;
+    let firstNegDate = '';
+    let firstNegTitle = '';
+
+    upcoming.forEach((e) => {
+      running += e.type === 'deposit' ? Number(e.amount) : -Number(e.amount);
+      if (running < minBal) minBal = running;
+      if (running < 0 && !firstNegDate) {
+        firstNegDate = e.date;
+        firstNegTitle = e.title || '預約扣款';
+      }
+    });
+
+    if (firstNegDate) {
+      warnings.push({
+        accountId: ledger.account.id,
+        accountName: ledger.account.name,
+        firstNegDate,
+        firstNegTitle,
+        minBalance: Math.round(minBal),
+        shortfall: Math.abs(Math.round(minBal)),
+      });
+    }
+  });
+  return warnings;
+}

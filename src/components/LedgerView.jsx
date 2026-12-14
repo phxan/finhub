@@ -18,7 +18,7 @@ import {
   Copy,
   Landmark,
 } from 'lucide-react';
-import { fmtMoney } from '../utils/format';
+import { fmtMoney, detectOverdrafts } from '../utils/format';
 
 const BANK_THEMES = {
   ctbc: {
@@ -156,7 +156,7 @@ function daysAgoIso(days) {
   return `${y}-${m}-${day}`;
 }
 
-export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onLedgerUpdated }) {
+export default function LedgerView({ data, unit, privacy, apiUrl, authToken, focusAccountId, onClearFocus, onLedgerUpdated }) {
   const ledgersMap = data.ledgers || (data.ledger ? { [data.ledger.account?.id || 'ctbc']: data.ledger } : {});
   const allAccounts = data.ledgerAccounts?.length > 0
     ? data.ledgerAccounts
@@ -221,6 +221,18 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
     accountNote: '',
   };
   const brand = BANK_THEMES[activeAccountId] || BANK_THEMES.ctbc;
+  const overdraftWarnings = useMemo(() => detectOverdrafts(ledgersMap, 7), [ledgersMap]);
+  const overdraftMap = useMemo(
+    () => Object.fromEntries(overdraftWarnings.map((w) => [w.accountId, w])),
+    [overdraftWarnings]
+  );
+
+  useEffect(() => {
+    if (focusAccountId) {
+      handleSelectAccount(focusAccountId);
+      if (onClearFocus) onClearFocus();
+    }
+  }, [focusAccountId]);
 
   const fetchAccountOnce = (targetId, silent = false) => {
     if (ledgersMapRef.current?.[targetId]) return Promise.resolve(true);
@@ -635,22 +647,27 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
             const theme = BANK_THEMES[a.id] || BANK_THEMES.ctbc;
             const loadedBal = ledgersMap?.[a.id]?.currentBalance;
             const summaryBal = loadedBal !== undefined ? loadedBal : summaries[a.id];
+            const hasOverdraft = Boolean(overdraftMap[a.id]);
             return (
               <button
                 key={a.id}
                 onClick={() => handleSelectAccount(a.id)}
-                className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition"
+                className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition relative"
                 style={{
                   background: isActive ? theme.gradient : 'var(--bg-card)',
-                  borderColor: isActive ? theme.border : 'var(--border-subtle)',
+                  borderColor: hasOverdraft ? 'var(--warn)' : isActive ? theme.border : 'var(--border-subtle)',
                   color: isActive ? '#fff' : 'var(--text-secondary)',
                 }}
+                title={hasOverdraft ? `7日內餘額將翻負 (${fmtMoney(overdraftMap[a.id].minBalance, { unit: 'full', privacy })})` : ''}
               >
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
-                  style={{ background: isActive ? '#fff' : theme.primary }}
+                  style={{ background: hasOverdraft ? 'var(--warn)' : isActive ? '#fff' : theme.primary }}
                 />
                 <span>{a.name}</span>
+                {hasOverdraft && (
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" style={{ color: isActive ? '#FDE047' : 'var(--warn)' }} />
+                )}
                 {summaryBal !== undefined && (
                   <span
                     className="num-mono text-[10px] px-1.5 py-0.5 rounded-md"
@@ -699,6 +716,33 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
         </div>
       )}
       </div>
+
+      {/* 7-Day Overdraft Warning Strip (Across All Loaded Accounts) */}
+      {overdraftWarnings.length > 0 && (
+        <div
+          className="rounded-2xl p-3 border flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{
+            background: 'rgba(245, 158, 11, 0.12)',
+            borderColor: 'rgba(245, 158, 11, 0.45)',
+            color: 'var(--warn)',
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span className="font-bold">7 日內餘額翻負預警：</span>
+            {overdraftWarnings.map((w) => (
+              <button
+                key={w.accountId}
+                onClick={() => handleSelectAccount(w.accountId)}
+                className="px-2 py-0.5 rounded-lg font-semibold underline-offset-2 hover:underline num-mono"
+                style={{ background: 'rgba(0,0,0,0.22)', color: 'var(--text-primary)' }}
+              >
+                {w.accountName}（{w.firstNegDate}「{w.firstNegTitle}」後最低 {fmtMoney(w.minBalance, { unit: 'full', privacy })}）
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Loading state for lazy-loaded bank tabs */}
       {loadingAccount || !ledger ? (

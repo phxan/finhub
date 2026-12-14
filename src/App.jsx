@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { THEMES } from './themes';
-import { daysBetween, fmtMoney } from './utils/format';
+import { daysBetween, fmtMoney, detectOverdrafts } from './utils/format';
 import OverviewView from './components/OverviewView';
 import PortfolioView from './components/PortfolioView';
 import CashflowView from './components/CashflowView';
@@ -193,6 +193,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
+  const [ledgerFocusId, setLedgerFocusId] = useState(null);
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem('finhub_theme');
     return !saved || saved === 'dark' ? 'obsidian' : saved;
@@ -375,6 +376,20 @@ export default function App() {
         },
       });
     }
+    const overdrafts = detectOverdrafts(data.ledgers, 7);
+    overdrafts.forEach((od) => {
+      list.unshift({
+        id: `overdraft-${od.accountId}`,
+        level: 'warn',
+        title: `⚠️ ${od.accountName} 7 日內餘額將翻負 (${fmtMoney(od.minBalance, { unit: 'full', privacy })})`,
+        desc: `預計 ${od.firstNegDate}「${od.firstNegTitle}」扣款後不足 $${od.shortfall.toLocaleString()}，請提前調度資金`,
+        action: () => {
+          setLedgerFocusId(od.accountId);
+          setActiveTab('ledger');
+          setShowAlerts(false);
+        },
+      });
+    });
     const upcoming = (data.events || []).find((ev) => {
       const d = daysBetween(today, ev.date);
       return d >= 0 && d <= 365;
@@ -728,6 +743,8 @@ export default function App() {
               privacy={privacy}
               apiUrl={apiUrl}
               authToken={authToken}
+              focusAccountId={ledgerFocusId}
+              onClearFocus={() => setLedgerFocusId(null)}
               onLedgerUpdated={(accountId, nextLedger, nextSummaries) =>
                 setData((prev) =>
                   prev
