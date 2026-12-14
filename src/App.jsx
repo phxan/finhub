@@ -167,6 +167,7 @@ function normalizePayload(raw) {
       return { ...dr, accounts, totalReserve, monthsCovered };
     })(),
     ledger: raw.ledger || null,
+    ledgers: raw.ledgers || (raw.ledger ? { [raw.ledger.account?.id || 'ctbc']: raw.ledger } : null),
     events: raw.events || [],
     history: raw.history || [],
   };
@@ -694,7 +695,17 @@ export default function App() {
               privacy={privacy}
               apiUrl={apiUrl}
               authToken={authToken}
-              onLedgerUpdated={(nextLedger) => setData((prev) => (prev ? { ...prev, ledger: nextLedger } : prev))}
+              onLedgerUpdated={(accountId, nextLedger) =>
+                setData((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        ledger: accountId === 'ctbc' ? nextLedger : prev.ledger,
+                        ledgers: { ...(prev.ledgers || {}), [accountId]: nextLedger },
+                      }
+                    : prev
+                )
+              }
             />
           )}
           {activeTab === 'calendar' && <DividendCalendarView data={data} unit={unit} privacy={privacy} />}
