@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Plus,
@@ -150,6 +150,9 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
   const writeQueueRef = useRef(Promise.resolve());
   const pendingCountRef = useRef(0);
   const toastTimerRef = useRef(null);
+  const inFlightRef = useRef({});
+  const ledgersMapRef = useRef(ledgersMap);
+  ledgersMapRef.current = ledgersMap;
 
   // Account info edit
   const [editingAccInfo, setEditingAccInfo] = useState(false);
@@ -194,6 +197,59 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
   };
   const brand = BANK_THEMES[activeAccountId] || BANK_THEMES.ctbc;
 
+  const fetchAccountOnce = (targetId, silent = false) => {
+    if (ledgersMapRef.current?.[targetId]) return Promise.resolve(true);
+    if (inFlightRef.current[targetId]) return inFlightRef.current[targetId];
+
+    const sep = apiUrl.includes('?') ? '&' : '?';
+    const url = `${apiUrl}${sep}token=${encodeURIComponent(authToken)}&action=ledger&accountId=${encodeURIComponent(targetId)}`;
+    const promise = fetch(url)
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.ok && json.ledger && onLedgerUpdated) {
+          onLedgerUpdated(targetId, json.ledger);
+          return true;
+        }
+        if (!silent) showNotice('err', '無法載入該帳戶，請確認已部署最新版 GAS');
+        return false;
+      })
+      .catch((err) => {
+        if (!silent) showNotice('err', `載入失敗：${err.message}`);
+        return false;
+      })
+      .finally(() => {
+        delete inFlightRef.current[targetId];
+      });
+
+    inFlightRef.current[targetId] = promise;
+    return promise;
+  };
+
+  // Background prefetch remaining bank accounts in batches of 3 as soon as LedgerView opens!
+  useEffect(() => {
+    let cancelled = false;
+    const unloadedIds = allAccounts
+      .map((a) => a.id)
+      .filter((id) => !ledgersMapRef.current?.[id]);
+
+    if (unloadedIds.length === 0) return;
+
+    const prefetchBatches = async () => {
+      const batchSize = 3;
+      for (let i = 0; i < unloadedIds.length; i += batchSize) {
+        if (cancelled) break;
+        const batch = unloadedIds.slice(i, i + batchSize).filter((id) => !ledgersMapRef.current?.[id]);
+        if (batch.length === 0) continue;
+        await Promise.allSettled(batch.map((id) => fetchAccountOnce(id, true)));
+      }
+    };
+
+    prefetchBatches();
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, authToken]);
+
   const handleSelectAccount = async (targetId) => {
     setActiveAccountId(targetId);
     setEditingRow(null);
@@ -201,23 +257,10 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
     setShowAddForm(false);
     setShowRuleForm(false);
 
-    if (!ledgersMap?.[targetId]) {
+    if (!ledgersMapRef.current?.[targetId]) {
       setLoadingAccount(true);
-      try {
-        const sep = apiUrl.includes('?') ? '&' : '?';
-        const url = `${apiUrl}${sep}token=${encodeURIComponent(authToken)}&action=ledger&accountId=${encodeURIComponent(targetId)}`;
-        const res = await fetch(url);
-        const json = await res.json();
-        if (json.ok && json.ledger && onLedgerUpdated) {
-          onLedgerUpdated(targetId, json.ledger);
-        } else {
-          showNotice('err', '無法載入該帳戶，請確認已部署最新版 GAS');
-        }
-      } catch (err) {
-        showNotice('err', `載入失敗：${err.message}`);
-      } finally {
-        setLoadingAccount(false);
-      }
+      await fetchAccountOnce(targetId, false);
+      setLoadingAccount(false);
     }
   };
 
