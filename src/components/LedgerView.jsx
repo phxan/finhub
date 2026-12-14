@@ -142,7 +142,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
   const [loadingAccount, setLoadingAccount] = useState(false);
   const ledger = ledgersMap?.[activeAccountId] || null;
 
-  const [filterMode, setFilterMode] = useState('1m');
+  const [filterMode, setFilterMode] = useState('7d');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
@@ -254,9 +254,11 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
 
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const cutoff7d = daysAgoIso(7);
     const cutoff1m = daysAgoIso(31);
     const cutoff3m = daysAgoIso(92);
     return entries.filter((e) => {
+      if (filterMode === '7d' && !e.isFuture && e.date < cutoff7d) return false;
       if (filterMode === '1m' && !e.isFuture && e.date < cutoff1m) return false;
       if (filterMode === '3m' && !e.isFuture && e.date < cutoff3m) return false;
       if (filterMode === 'future' && !e.isFuture) return false;
@@ -549,6 +551,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
                 </button>
                 <div className="flex gap-0.5 p-0.5 rounded-xl" style={{ background: 'var(--bg-elevated)' }}>
                   {[
+                    { id: '7d', label: '近7日' },
                     { id: '1m', label: '近1月' },
                     { id: '3m', label: '近3月' },
                     { id: '1y', label: '近1年' },
