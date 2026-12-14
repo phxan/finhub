@@ -114,6 +114,21 @@ const BANK_THEMES = {
   },
 };
 
+function normalizeSerialDate(str) {
+  const s = String(str || '').trim();
+  if (/^\d{5}$/.test(s)) {
+    const num = Number(s);
+    if (num > 30000 && num < 80000) {
+      const dt = new Date(Math.round((num - 25569) * 86400 * 1000));
+      const y = dt.getUTCFullYear();
+      const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+      const d = String(dt.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+  }
+  return s;
+}
+
 function todayIso() {
   const d = new Date();
   const y = d.getFullYear();
@@ -308,7 +323,21 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, onL
     return chained;
   };
 
-  const entries = ledger?.entries || [];
+  const entries = useMemo(() => {
+    const today = todayIso();
+    return (ledger?.entries || []).map((e) => {
+      const cleanDate = normalizeSerialDate(e.date);
+      if (cleanDate === e.date) return e;
+      const isFuture = cleanDate > today;
+      return {
+        ...e,
+        date: cleanDate,
+        isFuture,
+        isScheduled: isFuture,
+        status: !isFuture && e.status === 'estimated' ? 'normal' : e.status,
+      };
+    });
+  }, [ledger?.entries]);
   const pendingOrEstCount = useMemo(
     () => entries.filter((e) => e.isPendingAmount || e.status === 'estimated').length,
     [entries]
