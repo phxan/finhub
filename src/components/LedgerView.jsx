@@ -946,10 +946,10 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                     : `雙向同步至理財試算表「${acc.sheetName}」`}
                 </span>
               </div>
-              <table className="w-full text-xs">
+              <table className="w-full text-xs border-collapse">
                 <thead>
                   <tr className="border-b" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
-                    <th className="py-2 text-left w-32">日期</th>
+                    <th className="py-2 pl-2.5 text-left w-40">日期</th>
                     <th className="py-2 text-left">科目</th>
                     <th className="py-2 text-right w-20">提款</th>
                     <th className="py-2 text-right w-20">存款</th>
@@ -957,7 +957,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                     <th className="py-2 text-right w-14">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                <tbody>
                   {filteredEntries.map((row, idx) => {
                     const isTodayRow = row.date === todayStr;
                     const isNearestPast = !isTodayRow && Boolean(dateMarkers.nearestPastDate) && row.date === dateMarkers.nearestPastDate;
@@ -966,24 +966,22 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                     const todayWd = showTodayDividerHere ? getWeekdayInfo(todayStr) : null;
 
                     const rowBg = isTodayRow
-                      ? 'color-mix(in srgb, var(--accent) 20%, transparent)'
+                      ? 'linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent) 0%, color-mix(in srgb, var(--accent) 6%, transparent) 100%)'
                       : isNearestFuture
-                      ? 'rgba(56, 189, 248, 0.11)'
+                      ? 'linear-gradient(90deg, rgba(56, 189, 248, 0.09) 0%, rgba(56, 189, 248, 0.02) 100%)'
                       : isNearestPast
-                      ? 'rgba(148, 163, 184, 0.10)'
+                      ? 'linear-gradient(90deg, rgba(148, 163, 184, 0.08) 0%, rgba(148, 163, 184, 0.015) 100%)'
                       : row.isPendingAmount
-                      ? 'rgba(245, 158, 11, 0.06)'
-                      : row.isFuture
-                      ? 'rgba(56, 189, 248, 0.03)'
+                      ? 'rgba(245, 158, 11, 0.05)'
                       : 'transparent';
 
-                    const rowShadow = isTodayRow
-                      ? 'inset 3px 0 0 var(--accent)'
+                    const indicatorColor = isTodayRow
+                      ? 'var(--accent)'
                       : isNearestFuture
-                      ? 'inset 3px 0 0 rgba(56, 189, 248, 0.7)'
+                      ? 'rgba(56, 189, 248, 0.65)'
                       : isNearestPast
-                      ? 'inset 3px 0 0 rgba(148, 163, 184, 0.6)'
-                      : undefined;
+                      ? 'rgba(148, 163, 184, 0.45)'
+                      : 'transparent';
 
                     const isEdit = editingRow && editingRow.rowIndex === row.rowIndex;
                     if (isEdit) {
@@ -1104,11 +1102,13 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                           className="hover:opacity-95 transition"
                           style={{
                             background: rowBg,
-                            boxShadow: rowShadow,
+                            borderBottom: isTodayRow
+                              ? '1px solid color-mix(in srgb, var(--accent) 32%, transparent)'
+                              : '1px solid var(--border-subtle)',
                           }}
                         >
                         <td
-                          className="py-2 pl-2 num-mono text-[11px] whitespace-nowrap"
+                          className="py-2 pl-2.5 pr-2 num-mono text-[11px] whitespace-nowrap relative"
                           style={{
                             color: isTodayRow
                               ? 'var(--accent)'
@@ -1118,10 +1118,16 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                             fontWeight: isTodayRow ? 700 : undefined,
                           }}
                         >
+                          {indicatorColor !== 'transparent' && (
+                            <span
+                              className="absolute left-0 top-1 bottom-1 w-[3px] rounded-r-full"
+                              style={{ background: indicatorColor }}
+                            />
+                          )}
                           {(() => {
                             const wd = getWeekdayInfo(row.date);
                             return (
-                              <span className="inline-flex items-center gap-1 flex-wrap">
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap">
                                 <span>{row.date}</span>
                                 {wd.label && (
                                   <span
@@ -1137,7 +1143,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                 )}
                                 {isTodayRow && (
                                   <span
-                                    className="text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none"
+                                    className="text-[10px] font-extrabold px-1.5 py-0.5 rounded leading-none tracking-wide"
                                     style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
                                   >
                                     今日
@@ -1145,16 +1151,16 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                 )}
                                 {isNearestPast && (
                                   <span
-                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full leading-none"
-                                    style={{ background: 'rgba(148, 163, 184, 0.22)', color: 'var(--text-secondary)' }}
+                                    className="text-[10px] font-medium px-1 py-0.5 rounded leading-none"
+                                    style={{ color: 'var(--text-muted)', border: '1px solid rgba(148, 163, 184, 0.3)' }}
                                   >
                                     最近
                                   </span>
                                 )}
                                 {isNearestFuture && (
                                   <span
-                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full leading-none"
-                                    style={{ background: 'rgba(56, 189, 248, 0.22)', color: '#38bdf8' }}
+                                    className="text-[10px] font-medium px-1 py-0.5 rounded leading-none"
+                                    style={{ color: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.35)' }}
                                   >
                                     下筆
                                   </span>

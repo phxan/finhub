@@ -471,7 +471,7 @@ export default function PledgeView({
                     >
                       {it.brokerLabel}
                     </span>
-                    <span className="text-xs font-bold truncate">{it.title}</span>
+                    <span className="text-xs font-bold">{it.title}</span>
                     <span
                       className="text-[11px] font-semibold px-1.5 py-0.5 rounded"
                       style={{
