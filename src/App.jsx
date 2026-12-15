@@ -782,6 +782,8 @@ export default function App() {
               privacy={privacy}
               apiUrl={apiUrl}
               authToken={authToken}
+              syncing={syncing}
+              onRefresh={() => loadData(authToken, apiUrl, false)}
               onTisaUpdated={(nextTisa, nextVip, nextCtbcLedger) =>
                 setData((prev) =>
                   prev

@@ -26,7 +26,7 @@ import { fmtMoney, fmtPct } from '../utils/format';
 
 const MIN_TISA_PER_FUND = 1000; // TISA statutory minimum per fund
 
-export default function TisaView({ data, unit, privacy, apiUrl, authToken, onTisaUpdated }) {
+export default function TisaView({ data, unit, privacy, apiUrl, authToken, syncing, onRefresh, onTisaUpdated }) {
   const tisa = data.tisa;
   const [totalBudget, setTotalBudget] = useState(tisa?.currentPlan?.total || 100000);
   const [t50Alloc, setT50Alloc] = useState(tisa?.currentPlan?.t50 || 10000);
@@ -48,13 +48,34 @@ export default function TisaView({ data, unit, privacy, apiUrl, authToken, onTis
   };
 
   if (!tisa || !tisa.funds || tisa.funds.length === 0) {
+    if (syncing) {
+      return (
+        <div className="fin-card rounded-2xl p-10 text-center space-y-3">
+          <Loader2 className="w-8 h-8 mx-auto animate-spin" style={{ color: 'var(--accent)' }} />
+          <div className="text-base font-bold">正在同步最新 TISA 專區資料...</div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            剛更新 GAS 版本後首次載入中，請稍候 2–3 秒即自動顯示
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="fin-card rounded-2xl p-8 text-center space-y-3">
         <Sparkles className="w-10 h-10 mx-auto" style={{ color: 'var(--accent)' }} />
-        <div className="text-base font-bold">TISA 專區尚未啟用</div>
+        <div className="text-base font-bold">尚未取得 TISA 專區資料</div>
         <p className="text-xs max-w-md mx-auto leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          請將最新版 <code className="px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-elevated)' }}>FinHub_Sync_Engine.gs</code> 貼至 Apps Script 並發布為「新版本」，即可啟用 TISA 雙基金戰情、單位數線上維護與次期智慧分配連動！
+          若您剛在 Apps Script 貼上最新版 <code className="px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-elevated)' }}>FinHub_Sync_Engine.gs</code> 並發布為「新版本」，請點下方按鈕重新向雲端抓取最新資料（請確認是用「管理部署作業 → 編輯 → 新版本」，不是新增部署產生新網址）。
         </p>
+        {onRefresh && (
+          <button
+            onClick={onRefresh}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold"
+            style={{ background: 'var(--accent)', color: '#fff' }}
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            立即重新同步雲端資料
+          </button>
+        )}
       </div>
     );
   }
