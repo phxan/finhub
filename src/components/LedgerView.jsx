@@ -661,6 +661,27 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
 
   const projectedBalance = settledBalance + netFuture;
 
+  // Identify Today, Nearest Past Date, and Nearest Future Date in currently visible entries
+  const dateMarkers = useMemo(() => {
+    let hasToday = false;
+    let nearestPastDate = '';
+    let nearestFutureDate = '';
+    for (const r of filteredEntries) {
+      if (!r.date) continue;
+      if (r.date === todayStr) {
+        hasToday = true;
+      } else if (r.date < todayStr) {
+        if (!nearestPastDate || r.date > nearestPastDate) nearestPastDate = r.date;
+      } else if (r.date > todayStr) {
+        if (!nearestFutureDate || r.date < nearestFutureDate) nearestFutureDate = r.date;
+      }
+    }
+    const todayDividerBeforeIdx = !hasToday
+      ? filteredEntries.findIndex((r) => r.date && r.date > todayStr)
+      : -1;
+    return { hasToday, nearestPastDate, nearestFutureDate, todayDividerBeforeIdx };
+  }, [filteredEntries, todayStr]);
+
   return (
     <div className="space-y-4">
       {/* Top Bank Account Switcher (Preloaded: CTBC & Capital; Others: Lazy-loaded on click) */}
@@ -903,8 +924,22 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
 
             {/* Compact Chronological Ledger Table */}
             <div className="fin-card rounded-2xl p-3.5 overflow-x-auto">
-              <div className="flex items-center justify-between mb-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                <span>由早至今排序（共顯示 {filteredEntries.length} 筆）</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span>由早至今排序（共顯示 {filteredEntries.length} 筆）</span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-sm inline-block" style={{ background: 'var(--accent)' }} />
+                    <span>今日</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-sm inline-block" style={{ background: 'rgba(148, 163, 184, 0.7)' }} />
+                    <span>最近過去</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-sm inline-block" style={{ background: 'rgba(56, 189, 248, 0.8)' }} />
+                    <span>下筆未來</span>
+                  </span>
+                </div>
                 <span>
                   {acc.mode === 'split'
                     ? `拆帳同步至「流!${acc.flowCell}」`
@@ -923,7 +958,33 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                   </tr>
                 </thead>
                 <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                  {filteredEntries.map((row) => {
+                  {filteredEntries.map((row, idx) => {
+                    const isTodayRow = row.date === todayStr;
+                    const isNearestPast = !isTodayRow && Boolean(dateMarkers.nearestPastDate) && row.date === dateMarkers.nearestPastDate;
+                    const isNearestFuture = !isTodayRow && Boolean(dateMarkers.nearestFutureDate) && row.date === dateMarkers.nearestFutureDate;
+                    const showTodayDividerHere = dateMarkers.todayDividerBeforeIdx === idx;
+                    const todayWd = showTodayDividerHere ? getWeekdayInfo(todayStr) : null;
+
+                    const rowBg = isTodayRow
+                      ? 'color-mix(in srgb, var(--accent) 20%, transparent)'
+                      : isNearestFuture
+                      ? 'rgba(56, 189, 248, 0.11)'
+                      : isNearestPast
+                      ? 'rgba(148, 163, 184, 0.10)'
+                      : row.isPendingAmount
+                      ? 'rgba(245, 158, 11, 0.06)'
+                      : row.isFuture
+                      ? 'rgba(56, 189, 248, 0.03)'
+                      : 'transparent';
+
+                    const rowShadow = isTodayRow
+                      ? 'inset 3px 0 0 var(--accent)'
+                      : isNearestFuture
+                      ? 'inset 3px 0 0 rgba(56, 189, 248, 0.7)'
+                      : isNearestPast
+                      ? 'inset 3px 0 0 rgba(148, 163, 184, 0.6)'
+                      : undefined;
+
                     const isEdit = editingRow && editingRow.rowIndex === row.rowIndex;
                     if (isEdit) {
                       return (
@@ -1016,33 +1077,86 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                     }
 
                     return (
-                      <tr
-                        key={row.rowIndex}
-                        className="hover:opacity-95 transition"
-                        style={{
-                          background: row.isPendingAmount
-                            ? 'rgba(245, 158, 11, 0.06)'
-                            : row.isFuture
-                            ? 'rgba(56, 189, 248, 0.04)'
-                            : 'transparent',
-                        }}
-                      >
-                        <td className="py-2 num-mono text-[11px] whitespace-nowrap" style={{ color: row.isFuture ? brand.accentLight : 'var(--text-secondary)' }}>
+                      <React.Fragment key={row.rowIndex}>
+                        {showTodayDividerHere && (
+                          <tr style={{ background: 'color-mix(in srgb, var(--accent) 12%, transparent)' }}>
+                            <td colSpan={6} className="py-1.5 px-2">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="h-[1px] flex-1"
+                                  style={{ background: 'color-mix(in srgb, var(--accent) 45%, transparent)' }}
+                                />
+                                <span
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-full num-mono tracking-wide"
+                                  style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                                >
+                                  今日 {todayStr} {todayWd?.label || ''}（尚無當日帳務）
+                                </span>
+                                <span
+                                  className="h-[1px] flex-1"
+                                  style={{ background: 'color-mix(in srgb, var(--accent) 45%, transparent)' }}
+                                />
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        <tr
+                          className="hover:opacity-95 transition"
+                          style={{
+                            background: rowBg,
+                            boxShadow: rowShadow,
+                          }}
+                        >
+                        <td
+                          className="py-2 pl-2 num-mono text-[11px] whitespace-nowrap"
+                          style={{
+                            color: isTodayRow
+                              ? 'var(--accent)'
+                              : row.isFuture
+                              ? brand.accentLight
+                              : 'var(--text-secondary)',
+                            fontWeight: isTodayRow ? 700 : undefined,
+                          }}
+                        >
                           {(() => {
                             const wd = getWeekdayInfo(row.date);
                             return (
-                              <span className="inline-flex items-center gap-1">
+                              <span className="inline-flex items-center gap-1 flex-wrap">
                                 <span>{row.date}</span>
                                 {wd.label && (
                                   <span
                                     className="text-[10px] font-semibold px-1 rounded"
                                     style={{
-                                      color: wd.isWeekend ? 'var(--warn)' : 'var(--text-muted)',
+                                      color: wd.isWeekend ? 'var(--warn)' : isTodayRow ? 'var(--accent)' : 'var(--text-muted)',
                                       background: wd.isWeekend ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
                                     }}
                                     title={wd.isWeekend ? '遇假日，銀行扣款/入帳可能順延至次營業日' : ''}
                                   >
                                     {wd.label}
+                                  </span>
+                                )}
+                                {isTodayRow && (
+                                  <span
+                                    className="text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none"
+                                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                                  >
+                                    今日
+                                  </span>
+                                )}
+                                {isNearestPast && (
+                                  <span
+                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full leading-none"
+                                    style={{ background: 'rgba(148, 163, 184, 0.22)', color: 'var(--text-secondary)' }}
+                                  >
+                                    最近
+                                  </span>
+                                )}
+                                {isNearestFuture && (
+                                  <span
+                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full leading-none"
+                                    style={{ background: 'rgba(56, 189, 248, 0.22)', color: '#38bdf8' }}
+                                  >
+                                    下筆
                                   </span>
                                 )}
                               </span>
@@ -1151,6 +1265,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                           </div>
                         </td>
                       </tr>
+                      </React.Fragment>
                     );
                   })}
                   {filteredEntries.length === 0 && (
