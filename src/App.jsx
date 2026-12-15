@@ -8,6 +8,7 @@ import {
   Database,
   BookOpen,
   Users,
+  Sparkles,
   Bell,
   Eye,
   EyeOff,
@@ -26,6 +27,7 @@ import DividendCalendarView from './components/DividendCalendarView';
 import FireView from './components/FireView';
 import LedgerView from './components/LedgerView';
 import ManagedFundsView from './components/ManagedFundsView';
+import TisaView from './components/TisaView';
 import SettingsView from './components/SettingsView';
 import StressTestModal from './components/StressTestModal';
 import DeltaAttributionModal from './components/DeltaAttributionModal';
@@ -40,6 +42,7 @@ const NAV_ITEMS = [
   { id: 'cashflow', label: '現金流負債', icon: ArrowLeftRight },
   { id: 'ledger', label: '帳務管理', icon: BookOpen },
   { id: 'managed', label: '代操管理', icon: Users },
+  { id: 'tisa', label: 'TISA 專區', icon: Sparkles },
   { id: 'calendar', label: '除息日曆', icon: CalendarDays },
   { id: 'fire', label: 'FIRE 與規劃', icon: Flame },
   { id: 'settings', label: '資料中心', icon: Database },
@@ -174,6 +177,7 @@ function normalizePayload(raw) {
     ledgerSummaries: raw.ledgerSummaries || {},
     ledgerAccounts: raw.ledgerAccounts || (raw.ledger?.accounts) || [],
     managedFunds: raw.managedFunds || null,
+    tisa: raw.tisa || null,
     events: raw.events || [],
     history: raw.history || [],
   };
@@ -768,6 +772,30 @@ export default function App() {
               authToken={authToken}
               onManagedUpdated={(nextManaged) =>
                 setData((prev) => (prev ? { ...prev, managedFunds: nextManaged } : prev))
+              }
+            />
+          )}
+          {activeTab === 'tisa' && (
+            <TisaView
+              data={data}
+              unit={unit}
+              privacy={privacy}
+              apiUrl={apiUrl}
+              authToken={authToken}
+              onTisaUpdated={(nextTisa, nextVip, nextCtbcLedger) =>
+                setData((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        tisa: nextTisa || prev.tisa,
+                        ctbcVip: nextVip || prev.ctbcVip,
+                        ledger: nextCtbcLedger || prev.ledger,
+                        ledgers: nextCtbcLedger
+                          ? { ...(prev.ledgers || {}), ctbc: nextCtbcLedger }
+                          : prev.ledgers,
+                      }
+                    : prev
+                )
               }
             />
           )}
