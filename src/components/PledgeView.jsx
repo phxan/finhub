@@ -149,17 +149,22 @@ export default function PledgeView({
       }
     });
     (yt.lots || []).forEach((lot) => {
-      if (lot.needsAction) {
+      const isDueSoon =
+        (lot.status === '借款中' || lot.status === '額外擔保') &&
+        lot.daysUntilDue !== null &&
+        lot.daysUntilDue <= 20 &&
+        !lot.isHandled;
+      if (isDueSoon) {
         if (lot.status === '額外擔保') {
           items.push({
             id: `yt-extra-${lot.rowIndex}`,
             broker: 'yuanta',
             brokerLabel: '元大證金',
             title: `${lot.code} 額外擔保 ${lot.shares.toLocaleString()} 股`,
-            stage: '滿 180 天需重押',
-            isCritical: lot.daysUntil180 <= 5,
-            dueDate: lot.repledgeDueDate,
-            daysLeft: lot.daysUntil180,
+            stage: '18M 到期 (延押/取回)',
+            isCritical: lot.daysUntilDue <= 5,
+            dueDate: lot.endDate,
+            daysLeft: lot.daysUntilDue,
             interest: 0,
             lot,
           });
@@ -220,7 +225,6 @@ export default function PledgeView({
         const oa = order[a.status] ?? 9;
         const ob = order[b.status] ?? 9;
         if (oa !== ob) return oa - ob;
-        if (a.status === '額外擔保') return (a.daysUntil180 ?? 999) - (b.daysUntil180 ?? 999);
         return (a.daysUntilDue ?? 999) - (b.daysUntilDue ?? 999);
       });
   }, [yt.lots, ytFilter]);
@@ -951,7 +955,7 @@ export default function PledgeView({
                     <th className="py-2 px-2 font-medium text-right">現價 / 市值</th>
                     <th className="py-2 px-2 font-medium text-right">借款 & 利率</th>
                     <th className="py-2 px-2 font-medium text-right">單筆維持率</th>
-                    <th className="py-2 px-2 font-medium">到期 / 180天追蹤</th>
+                    <th className="py-2 px-2 font-medium">18M 到期倒數</th>
                     <th className="py-2 px-2 font-medium">備註</th>
                     <th className="py-2 pl-2 font-medium text-right">操作</th>
                   </tr>
@@ -964,10 +968,15 @@ export default function PledgeView({
                         : lot.status === '額外擔保'
                           ? { bg: 'rgba(245,158,11,0.18)', fg: '#fbbf24' }
                           : { bg: 'var(--bg-elevated)', fg: 'var(--text-secondary)' };
+                    const isYtDueSoon =
+                      (lot.status === '借款中' || lot.status === '額外擔保') &&
+                      lot.daysUntilDue !== null &&
+                      lot.daysUntilDue <= 20 &&
+                      !lot.isHandled;
                     return (
                       <tr
                         key={`${lot.rowIndex}-${lot.code}-${lot.startDate}`}
-                        style={{ background: lot.needsAction ? 'rgba(245, 158, 11, 0.10)' : undefined }}
+                        style={{ background: isYtDueSoon ? 'rgba(245, 158, 11, 0.10)' : undefined }}
                       >
                         <td className="py-2.5 pr-2 whitespace-nowrap">
                           <span
@@ -1015,42 +1024,24 @@ export default function PledgeView({
                           )}
                         </td>
                         <td className="py-2.5 px-2 whitespace-nowrap">
-                          {lot.status === '額外擔保' ? (
+                          {lot.status === '借款中' || lot.status === '額外擔保' ? (
                             <div>
                               <div className="flex items-center gap-1.5">
-                                <span className="font-semibold num">180天：{lot.repledgeDueDate || '—'}</span>
-                                {lot.daysUntil180 !== null && (
+                                <span className="font-semibold num">{lot.endDate || '—'}</span>
+                                {lot.daysUntilDue !== null && (
                                   <span
                                     className="text-[11px] font-bold px-1.5 py-0.5 rounded num"
                                     style={{
-                                      background: lot.daysUntil180 <= 20 ? 'rgba(239,68,68,0.18)' : 'var(--bg-elevated)',
-                                      color: lot.daysUntil180 <= 20 ? '#f87171' : 'var(--text-secondary)',
+                                      background: lot.daysUntilDue <= 20 ? 'rgba(239,68,68,0.18)' : 'var(--bg-elevated)',
+                                      color: lot.daysUntilDue <= 20 ? '#f87171' : 'var(--text-secondary)',
                                     }}
                                   >
-                                    {lot.daysUntil180 >= 0 ? `剩 ${lot.daysUntil180}天` : `逾期 ${Math.abs(lot.daysUntil180)}天`}
+                                    {lot.daysUntilDue >= 0 ? `剩 ${lot.daysUntilDue}天` : `逾期 ${Math.abs(lot.daysUntilDue)}天`}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] num" style={{ color: 'var(--text-muted)' }}>
-                                已設質 {lot.daysSinceStart ?? 0} 天
-                              </div>
-                            </div>
-                          ) : lot.status === '借款中' ? (
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-semibold num">{lot.endDate}</span>
-                                <span
-                                  className="text-[11px] font-bold px-1.5 py-0.5 rounded num"
-                                  style={{
-                                    background: lot.daysUntilDue <= 20 ? 'rgba(239,68,68,0.18)' : 'var(--bg-elevated)',
-                                    color: lot.daysUntilDue <= 20 ? '#f87171' : 'var(--text-secondary)',
-                                  }}
-                                >
-                                  {lot.daysUntilDue}天
-                                </span>
-                              </div>
                               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                                18 個月到期
+                                {lot.status === '額外擔保' ? '18 個月到期 (延押/取回)' : '18 個月到期 (借新還舊)'}
                               </div>
                             </div>
                           ) : (

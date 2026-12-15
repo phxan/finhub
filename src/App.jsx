@@ -386,14 +386,18 @@ export default function App() {
     }
     if (data.pledge) {
       const capUrgent = (data.pledge.capital?.loans || []).filter((l) => l.needsAction);
-      const ytLoanUrgent = (data.pledge.yuanta?.lots || []).filter((l) => l.status === '借款中' && l.needsAction);
-      const ytExtraUrgent = (data.pledge.yuanta?.lots || []).filter((l) => l.status === '額外擔保' && l.needsAction);
+      const ytLoanUrgent = (data.pledge.yuanta?.lots || []).filter(
+        (l) => l.status === '借款中' && l.daysUntilDue !== null && l.daysUntilDue <= 20 && !l.isHandled
+      );
+      const ytExtraUrgent = (data.pledge.yuanta?.lots || []).filter(
+        (l) => l.status === '額外擔保' && l.daysUntilDue !== null && l.daysUntilDue <= 20 && !l.isHandled
+      );
       const totalPledgeUrgent = capUrgent.length + ytLoanUrgent.length + ytExtraUrgent.length;
       if (totalPledgeUrgent > 0) {
         const parts = [];
         if (capUrgent.length > 0) parts.push(`群益 ${capUrgent.length} 筆展延/到期`);
         if (ytLoanUrgent.length > 0) parts.push(`元大 ${ytLoanUrgent.length} 筆 18M 到期`);
-        if (ytExtraUrgent.length > 0) parts.push(`元大額外擔保 ${ytExtraUrgent.length} 筆將滿 180 天`);
+        if (ytExtraUrgent.length > 0) parts.push(`元大額外擔保 ${ytExtraUrgent.length} 筆 18M 到期`);
         list.push({
           id: 'pledge-due-20d',
           level: 'warn',
