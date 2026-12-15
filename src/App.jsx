@@ -14,6 +14,7 @@ import {
   EyeOff,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Lock,
   Menu,
   X,
@@ -28,6 +29,7 @@ import FireView from './components/FireView';
 import LedgerView from './components/LedgerView';
 import ManagedFundsView from './components/ManagedFundsView';
 import TisaView from './components/TisaView';
+import PledgeView from './components/PledgeView';
 import SettingsView from './components/SettingsView';
 import StressTestModal from './components/StressTestModal';
 import DeltaAttributionModal from './components/DeltaAttributionModal';
@@ -40,6 +42,7 @@ const NAV_ITEMS = [
   { id: 'overview', label: '總覽戰情', icon: LayoutDashboard },
   { id: 'portfolio', label: '投資戰情', icon: Briefcase },
   { id: 'cashflow', label: '現金流負債', icon: ArrowLeftRight },
+  { id: 'pledge', label: '質押管理', icon: ShieldCheck },
   { id: 'ledger', label: '帳務管理', icon: BookOpen },
   { id: 'managed', label: '代操管理', icon: Users },
   { id: 'tisa', label: 'TISA 專區', icon: Sparkles },
@@ -178,6 +181,7 @@ function normalizePayload(raw) {
     ledgerAccounts: raw.ledgerAccounts || (raw.ledger?.accounts) || [],
     managedFunds: raw.managedFunds || null,
     tisa: raw.tisa || null,
+    pledge: raw.pledge || null,
     events: raw.events || [],
     history: raw.history || [],
   };
@@ -379,6 +383,28 @@ export default function App() {
           setShowAlerts(false);
         },
       });
+    }
+    if (data.pledge) {
+      const capUrgent = (data.pledge.capital?.loans || []).filter((l) => l.needsAction);
+      const ytLoanUrgent = (data.pledge.yuanta?.lots || []).filter((l) => l.status === '借款中' && l.needsAction);
+      const ytExtraUrgent = (data.pledge.yuanta?.lots || []).filter((l) => l.status === '額外擔保' && l.needsAction);
+      const totalPledgeUrgent = capUrgent.length + ytLoanUrgent.length + ytExtraUrgent.length;
+      if (totalPledgeUrgent > 0) {
+        const parts = [];
+        if (capUrgent.length > 0) parts.push(`群益 ${capUrgent.length} 筆展延/到期`);
+        if (ytLoanUrgent.length > 0) parts.push(`元大 ${ytLoanUrgent.length} 筆 18M 到期`);
+        if (ytExtraUrgent.length > 0) parts.push(`元大額外擔保 ${ytExtraUrgent.length} 筆將滿 180 天`);
+        list.push({
+          id: 'pledge-due-20d',
+          level: 'warn',
+          title: `質押 20 日內有 ${totalPledgeUrgent} 筆到期/重押待處理`,
+          desc: `${parts.join('、')}，點擊前往「質押管理」一鍵註記或展延`,
+          action: () => {
+            setActiveTab('pledge');
+            setShowAlerts(false);
+          },
+        });
+      }
     }
     const overdrafts = detectOverdrafts(data.ledgers, 7);
     overdrafts.forEach((od) => {
@@ -740,6 +766,31 @@ export default function App() {
           )}
           {activeTab === 'portfolio' && <PortfolioView data={data} unit={unit} privacy={privacy} />}
           {activeTab === 'cashflow' && <CashflowView data={data} unit={unit} privacy={privacy} />}
+          {activeTab === 'pledge' && (
+            <PledgeView
+              data={data}
+              unit={unit}
+              privacy={privacy}
+              apiUrl={apiUrl}
+              authToken={authToken}
+              syncing={syncing}
+              onRefresh={() => loadData(authToken, apiUrl, false)}
+              onPledgeUpdated={(nextPledge, nextSec) =>
+                setData((prev) => {
+                  if (!prev) return prev;
+                  const nextLatest = nextSec
+                    ? {
+                        ...prev.latest,
+                        maintenanceRatio: nextSec.totalMaint || prev.latest.maintenanceRatio,
+                        capitalMaintenanceRatio: nextSec.capitalMaint || prev.latest.capitalMaintenanceRatio,
+                        yuantaMaintenanceRatio: nextSec.yuantaMaint || prev.latest.yuantaMaintenanceRatio,
+                      }
+                    : prev.latest;
+                  return { ...prev, pledge: nextPledge || prev.pledge, latest: nextLatest };
+                })
+              }
+            />
+          )}
           {activeTab === 'ledger' && (
             <LedgerView
               data={data}
