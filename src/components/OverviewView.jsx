@@ -11,6 +11,7 @@ import {
   Pie,
   Cell,
   LabelList,
+  ReferenceDot,
   XAxis,
   YAxis,
   Tooltip,
@@ -141,6 +142,25 @@ export default function OverviewView({
     if (range === '1Y') return rev.slice(-365);
     return rev;
   }, [history, range]);
+
+  const netWorthExtrema = useMemo(() => {
+    if (!trendData || trendData.length < 2) return { high: null, low: null };
+    let highIdx = 0;
+    let lowIdx = 0;
+    trendData.forEach((d, i) => {
+      if ((d.netWorth ?? -Infinity) > (trendData[highIdx].netWorth ?? -Infinity)) highIdx = i;
+      if ((d.netWorth ?? Infinity) < (trendData[lowIdx].netWorth ?? Infinity)) lowIdx = i;
+    });
+    const anchorFor = (idx) => {
+      if (idx <= trendData.length * 0.16) return 'start';
+      if (idx >= trendData.length * 0.84) return 'end';
+      return 'middle';
+    };
+    return {
+      high: { ...trendData[highIdx], idx: highIdx, anchor: anchorFor(highIdx) },
+      low: { ...trendData[lowIdx], idx: lowIdx, anchor: anchorFor(lowIdx) },
+    };
+  }, [trendData]);
 
   const donutData = useMemo(() => {
     if (donutMode === 'assets') {
@@ -410,7 +430,7 @@ export default function OverviewView({
           <div className="h-[270px] 2xl:h-[340px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               {chartTab === 'netWorth' ? (
-                <AreaChart data={trendData} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+                <AreaChart data={trendData} margin={{ top: 24, right: 16, left: 0, bottom: 8 }}>
                   <defs>
                     <linearGradient id="netGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.38} />
@@ -437,6 +457,64 @@ export default function OverviewView({
                     formatter={(v) => [fmtMoney(v, { unit: 'full', privacy }), '淨資產']}
                   />
                   <Area type="monotone" dataKey="netWorth" stroke="var(--accent)" strokeWidth={2.4} fill="url(#netGrad)" />
+                  {netWorthExtrema.high && (
+                    <ReferenceDot
+                      x={netWorthExtrema.high.date}
+                      y={netWorthExtrema.high.netWorth}
+                      r={4.5}
+                      fill="var(--up)"
+                      stroke="#fff"
+                      strokeWidth={1.5}
+                      label={({ viewBox }) => {
+                        if (!viewBox) return null;
+                        const txt = privacy
+                          ? '▲ 高 ****'
+                          : `▲ ${fmtMoney(netWorthExtrema.high.netWorth, { unit })} (${netWorthExtrema.high.date.slice(5)})`;
+                        return (
+                          <text
+                            x={viewBox.x}
+                            y={viewBox.y - 10}
+                            textAnchor={netWorthExtrema.high.anchor}
+                            fill="var(--up)"
+                            fontSize={11}
+                            fontWeight={700}
+                            fontFamily="JetBrains Mono, monospace"
+                          >
+                            {txt}
+                          </text>
+                        );
+                      }}
+                    />
+                  )}
+                  {netWorthExtrema.low && netWorthExtrema.low.date !== netWorthExtrema.high?.date && (
+                    <ReferenceDot
+                      x={netWorthExtrema.low.date}
+                      y={netWorthExtrema.low.netWorth}
+                      r={4.5}
+                      fill="var(--down)"
+                      stroke="#fff"
+                      strokeWidth={1.5}
+                      label={({ viewBox }) => {
+                        if (!viewBox) return null;
+                        const txt = privacy
+                          ? '▼ 低 ****'
+                          : `▼ ${fmtMoney(netWorthExtrema.low.netWorth, { unit })} (${netWorthExtrema.low.date.slice(5)})`;
+                        return (
+                          <text
+                            x={viewBox.x}
+                            y={viewBox.y + 18}
+                            textAnchor={netWorthExtrema.low.anchor}
+                            fill="var(--down)"
+                            fontSize={11}
+                            fontWeight={700}
+                            fontFamily="JetBrains Mono, monospace"
+                          >
+                            {txt}
+                          </text>
+                        );
+                      }}
+                    />
+                  )}
                 </AreaChart>
               ) : chartTab === 'assetDebt' ? (
                 <ComposedChart data={trendData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
