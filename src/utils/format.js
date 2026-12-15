@@ -54,10 +54,21 @@ export function detectOverdrafts(ledgersMap, days = 7) {
   const warnings = [];
   Object.values(ledgersMap).forEach((ledger) => {
     if (!ledger || !ledger.account) return;
-    let running = Number(ledger.currentBalance || 0);
-    const upcoming = (ledger.entries || [])
-      .filter((e) => e.date > todayStr && e.date <= endStr && e.amount !== null && e.amount > 0)
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const allEntries = (ledger.entries || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    // Use the last settled entry's running balance (date <= today) as the true pre-future baseline,
+    // so unhedged future rows already deducted from G2 are NEVER double-counted!
+    let settledBal = Number(ledger.currentBalance || 0);
+    for (let i = allEntries.length - 1; i >= 0; i--) {
+      if (allEntries[i].date <= todayStr && allEntries[i].balance !== undefined && allEntries[i].balance !== null) {
+        settledBal = Number(allEntries[i].balance);
+        break;
+      }
+    }
+
+    let running = settledBal;
+    const upcoming = allEntries.filter(
+      (e) => e.date > todayStr && e.date <= endStr && e.amount !== null && e.amount > 0
+    );
 
     let minBal = running;
     let firstNegDate = '';

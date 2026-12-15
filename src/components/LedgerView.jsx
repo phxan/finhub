@@ -640,7 +640,26 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
     await callLedgerApi({ action: 'ledger_repair' }, `已全表修復「${acc.name}」E 欄結餘公式！`);
   };
 
-  const netFuture = (ledger?.futureDepositSum || 0) - (ledger?.futureWithdrawSum || 0);
+  // Compute true pre-future settled balance & projected balance without double-counting unhedged future rows
+  const todayStr = todayIso();
+  const settledBalance = useMemo(() => {
+    if (!ledger) return 0;
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].date <= todayStr && entries[i].balance !== undefined && entries[i].balance !== null) {
+        return Number(entries[i].balance);
+      }
+    }
+    return Number(ledger.currentBalance || 0);
+  }, [entries, ledger, todayStr]);
+
+  const netFuture = useMemo(() => {
+    return entries.reduce((sum, e) => {
+      if (!e.isFuture || e.amount === null) return sum;
+      return sum + (e.type === 'deposit' ? Number(e.amount) : -Number(e.amount));
+    }, 0);
+  }, [entries]);
+
+  const projectedBalance = settledBalance + netFuture;
 
   return (
     <div className="space-y-4">
@@ -1238,7 +1257,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                 <div>
                   <div className="text-[10px] opacity-75">目前實際結餘</div>
                   <div className="text-sm font-extrabold num-mono mt-0.5">
-                    {fmtMoney(ledger.currentBalance, { unit: 'full', privacy })}
+                    {fmtMoney(settledBalance, { unit: 'full', privacy })}
                   </div>
                 </div>
                 <div>
@@ -1250,7 +1269,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                 <div>
                   <div className="text-[10px] opacity-75">預計預約後</div>
                   <div className="text-sm font-extrabold num-mono mt-0.5">
-                    {fmtMoney(ledger.projectedBalance, { unit: 'full', privacy })}
+                    {fmtMoney(projectedBalance, { unit: 'full', privacy })}
                   </div>
                 </div>
               </div>
