@@ -380,28 +380,34 @@ export default function CashflowView({ data, unit, privacy }) {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          {show30dDetail && (
-            <div className="mt-3 pt-3 border-t grid grid-cols-1 md:grid-cols-2 gap-1.5 text-[11px] max-h-56 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
-              {cashflow30D.days
-                .filter((d) => d.items.length > 0)
-                .map((d) => (
-                  <div key={d.date} className="rounded-lg px-2.5 py-1.5" style={{ background: 'var(--bg-elevated)' }}>
-                    <div className="font-bold num-mono flex items-center justify-between mb-0.5">
-                      <span>{d.date}</span>
-                      <span>
-                        {d.inflow > 0 && <span style={{ color: 'var(--up)' }}>+{fmtMoney(d.inflow, { unit: 'full', privacy })} </span>}
-                        {d.outflow > 0 && <span style={{ color: 'var(--down)' }}>-{fmtMoney(d.outflow, { unit: 'full', privacy })}</span>}
-                      </span>
-                    </div>
-                    <div className="space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      {d.items.map((it, idx) => (
-                        <div key={idx} className="truncate">{it}</div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-            </div>
-          )}
+          {show30dDetail && (() => {
+            const activeDays = cashflow30D.days.filter((d) => d.items.length > 0);
+            const mid = Math.ceil(activeDays.length / 2);
+            const leftCol = activeDays.slice(0, mid);
+            const rightCol = activeDays.slice(mid);
+            const renderDayCard = (d) => (
+              <div key={d.date} className="rounded-lg px-2.5 py-1.5" style={{ background: 'var(--bg-elevated)' }}>
+                <div className="font-bold num-mono flex items-center justify-between mb-0.5">
+                  <span>{d.date}</span>
+                  <span>
+                    {d.inflow > 0 && <span style={{ color: 'var(--up)' }}>+{fmtMoney(d.inflow, { unit: 'full', privacy })} </span>}
+                    {d.outflow > 0 && <span style={{ color: 'var(--down)' }}>-{fmtMoney(d.outflow, { unit: 'full', privacy })}</span>}
+                  </span>
+                </div>
+                <div className="space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
+                  {d.items.map((it, idx) => (
+                    <div key={idx} className="truncate">{it}</div>
+                  ))}
+                </div>
+              </div>
+            );
+            return (
+              <div className="mt-3 pt-3 border-t grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] max-h-64 overflow-y-auto items-start" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="space-y-1.5">{leftCol.map(renderDayCard)}</div>
+                {rightCol.length > 0 && <div className="space-y-1.5">{rightCol.map(renderDayCard)}</div>}
+              </div>
+            );
+          })()}
         </div>
       )}
 
