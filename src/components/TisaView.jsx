@@ -23,6 +23,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { fmtMoney, fmtPct } from '../utils/format';
+import { gasPost } from '../utils/gasApi';
 
 const MIN_TISA_PER_FUND = 1000; // TISA statutory minimum per fund
 
@@ -131,12 +132,7 @@ export default function TisaView({ data, unit, privacy, apiUrl, authToken, synci
   const callTisaApi = async (payload, okMsg) => {
     setBusy(true);
     try {
-      const res = await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ token: authToken, ...payload }),
-      });
-      const json = await res.json();
+      const json = await gasPost(apiUrl, authToken, payload);
       if (!json.ok) throw new Error(json.error || '寫入失敗');
       if (onTisaUpdated) onTisaUpdated(json.tisa, json.ctbcVip, json.ctbcLedger);
       showNotice('ok', okMsg);

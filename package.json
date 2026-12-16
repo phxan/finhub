@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
+    "build:gas": "vite build && node scripts/build-gas-html.mjs",
     "preview": "vite preview --port 4173"
   },
   "dependencies": {

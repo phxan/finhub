@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { THEMES } from './themes';
 import { daysBetween, fmtMoney, detectOverdrafts } from './utils/format';
+import { isGasEnv, gasGet } from './utils/gasApi';
 import OverviewView from './components/OverviewView';
 import PortfolioView from './components/PortfolioView';
 import CashflowView from './components/CashflowView';
@@ -188,10 +189,13 @@ function normalizePayload(raw) {
 }
 
 export default function App() {
-  const [authToken, setAuthToken] = useState(() => localStorage.getItem('finhub_auth_token') || '');
+  const [authToken, setAuthToken] = useState(() => {
+    if (isGasEnv()) return 'GAS_EMBEDDED';
+    return localStorage.getItem('finhub_auth_token') || '';
+  });
   const [data, setData] = useState(() => {
     try {
-      if (!localStorage.getItem('finhub_auth_token')) return null;
+      if (!isGasEnv() && !localStorage.getItem('finhub_auth_token')) return null;
       const cached = localStorage.getItem('finhub_cached_data');
       return cached ? JSON.parse(cached) : null;
     } catch {
@@ -230,12 +234,7 @@ export default function App() {
     setSyncing(true);
     setAuthError('');
     try {
-      const sep = customUrl.includes('?') ? '&' : '?';
-      const params = [`token=${encodeURIComponent(tokenToUse)}`, `_t=${Date.now()}`];
-      if (forceSync) params.push('action=sync');
-      const fetchUrl = `${customUrl}${sep}${params.join('&')}`;
-      const res = await fetch(fetchUrl, { redirect: 'follow' });
-      const json = await res.json();
+      const json = await gasGet(customUrl, tokenToUse, forceSync ? { action: 'sync' } : {});
 
       if (json && json.error === 'Unauthorized') {
         localStorage.removeItem('finhub_auth_token');

@@ -19,6 +19,7 @@ import {
   Landmark,
 } from 'lucide-react';
 import { fmtMoney, detectOverdrafts } from '../utils/format';
+import { gasGet, gasPost } from '../utils/gasApi';
 
 const BANK_THEMES = {
   ctbc: {
@@ -238,10 +239,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
     if (ledgersMapRef.current?.[targetId]) return Promise.resolve(true);
     if (inFlightRef.current[targetId]) return inFlightRef.current[targetId];
 
-    const sep = apiUrl.includes('?') ? '&' : '?';
-    const url = `${apiUrl}${sep}token=${encodeURIComponent(authToken)}&action=ledger&accountId=${encodeURIComponent(targetId)}`;
-    const promise = fetch(url)
-      .then((res) => res.json())
+    const promise = gasGet(apiUrl, authToken, { action: 'ledger', accountId: targetId })
       .then((json) => {
         if (json.ok && json.ledger && onLedgerUpdated) {
           onLedgerUpdated(targetId, json.ledger);
@@ -314,16 +312,10 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
 
     const run = async () => {
       try {
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            token: authToken,
-            accountId: targetId,
-            ...payload,
-          }),
+        const json = await gasPost(apiUrl, authToken, {
+          accountId: targetId,
+          ...payload,
         });
-        const json = await res.json();
         if (!json.ok) throw new Error(json.error || '寫入失敗');
         // Only apply server snapshot when this is the last queued write, avoiding overwriting newer optimistic edits
         if (pendingCountRef.current <= 1 && json.ledger && onLedgerUpdated) {

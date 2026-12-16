@@ -16,6 +16,7 @@ import {
   Landmark,
 } from 'lucide-react';
 import { fmtMoney } from '../utils/format';
+import { gasPost } from '../utils/gasApi';
 
 function todayISO() {
   const d = new Date();
@@ -66,13 +67,7 @@ export default function PledgeView({
     }
     setBusyKey(key);
     try {
-      const res = await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ token: authToken, ...payload }),
-        redirect: 'follow',
-      });
-      const json = await res.json();
+      const json = await gasPost(apiUrl, authToken, payload);
       if (json && json.ok) {
         if (onPledgeUpdated) onPledgeUpdated(json.pledge, json.secMetrics);
         showToast(label || '已同步至雲端試算表', 'ok');

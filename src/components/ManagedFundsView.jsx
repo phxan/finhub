@@ -13,6 +13,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { fmtMoney } from '../utils/format';
+import { gasPost } from '../utils/gasApi';
 
 function todayIso() {
   const d = new Date();
@@ -144,16 +145,10 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
   const callManagedApi = async (payload, okMsg) => {
     setBusy(true);
     try {
-      const res = await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          token: authToken,
-          factorPct,
-          ...payload,
-        }),
+      const json = await gasPost(apiUrl, authToken, {
+        factorPct,
+        ...payload,
       });
-      const json = await res.json();
       if (!json.ok) throw new Error(json.error || '寫入失敗');
       if (json.managedFunds && onManagedUpdated) onManagedUpdated(json.managedFunds);
       showNotice('ok', okMsg || '已同步寫回中樞表與「咕投」N3/Q5/Y5');
