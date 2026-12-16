@@ -153,7 +153,7 @@ body {
   background-image: var(--bg-mesh);
   background-attachment: fixed;
   color: var(--text-primary);
-  font-family: "Inter", "Noto Sans TC", system-ui, sans-serif;
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   margin: 0;
   overscroll-behavior-x: none;
@@ -184,9 +184,11 @@ body {
   border-color: var(--border-strong);
 }
 
-.num-mono {
-  font-family: "JetBrains Mono", "Inter", monospace;
+.num-mono,
+.num {
+  font-family: "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
 }
 
 /* Custom subtle scrollbars */
