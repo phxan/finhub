@@ -15,10 +15,64 @@ import { Wallet, CreditCard, Calendar, ArrowLeftRight, ArrowUpDown, TrendingDown
 import { fmtMoney } from '../utils/format';
 
 export default function CashflowView({ data, unit, privacy }) {
-  const { latest, bankAccounts, debtItems, futureExpenses, loanSchedule, dcaReserve } = data;
+  const { latest, bankAccounts, debtItems, futureExpenses, loanSchedule, dcaReserve, dividendCalendar, bills } = data;
   const [debtSortBy, setDebtSortBy] = useState('amount');
   const [debtSortDir, setDebtSortDir] = useState('desc');
   const [rateHikeBps, setRateHikeBps] = useState(0); // 0, 25 (1碼), 50 (2碼), 100 (4碼), 150 (6碼)
+
+  // 30-Day Unified Cashflow Forecast (Dividend Pay Events + Known Bills)
+  const cashflow30D = useMemo(() => {
+    const now = new Date();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = [];
+    const map = {};
+    for (let i = 0; i < 30; i++) {
+      const dt = new Date(todayMid.getTime() + i * 86400000);
+      const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      const rec = {
+        date: iso,
+        label: iso.slice(5),
+        inflow: 0,
+        outflow: 0,
+        net: 0,
+        items: [],
+      };
+      days.push(rec);
+      map[iso] = rec;
+    }
+
+    // 1. Expected dividend payouts (inflow)
+    (dividendCalendar?.payEvents || []).forEach((ev) => {
+      const iso = String(ev.date || '').slice(0, 10);
+      if (map[iso] && ev.amount > 0) {
+        map[iso].inflow += Math.round(ev.amount);
+        map[iso].items.push(`+${ev.code || ''} ${ev.name || '配息'} $${Math.round(ev.amount).toLocaleString()}`);
+      }
+    });
+
+    // 2. Known upcoming bills (outflow)
+    (bills?.items || []).forEach((b) => {
+      const iso = String(b.payDate || b.dueDate || '').slice(0, 10);
+      if (map[iso] && b.amount > 0) {
+        map[iso].outflow += Math.round(b.amount);
+        map[iso].items.push(`-${b.title} $${Math.round(b.amount).toLocaleString()}`);
+      }
+    });
+
+    let totalIn = 0;
+    let totalOut = 0;
+    let tightestDay = null;
+    days.forEach((d) => {
+      d.net = d.inflow - d.outflow;
+      totalIn += d.inflow;
+      totalOut += d.outflow;
+      if (d.outflow > 0 && (!tightestDay || d.outflow > tightestDay.outflow)) {
+        tightestDay = d;
+      }
+    });
+
+    return { days, totalIn, totalOut, net30: totalIn - totalOut, tightestDay };
+  }, [dividendCalendar, bills]);
 
   const toggleDebtSort = (field) => {
     if (debtSortBy === field) setDebtSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
@@ -125,6 +179,91 @@ export default function CashflowView({ data, unit, privacy }) {
           </div>
         </div>
       </div>
+
+      {/* 30-Day Unified Cashflow Schedule (Dividend Inflow vs Known Bills Outflow) */}
+      {(cashflow30D.totalIn > 0 || cashflow30D.totalOut > 0) && (
+        <div className="fin-card rounded-2xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <div className="text-sm font-bold flex items-center gap-1.5">
+                <ArrowLeftRight className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                未來 30 天全戶現金流調度預報（股息入帳 vs 待繳帳單）
+              </div>
+              <div className="text-[11px] mt-0.5 num-mono" style={{ color: 'var(--text-muted)' }}>
+                預計入帳 <b style={{ color: 'var(--up)' }}>{fmtMoney(cashflow30D.totalIn, { unit: 'full', privacy })}</b>
+                {' · '}已知帳單 <b style={{ color: 'var(--down)' }}>{fmtMoney(cashflow30D.totalOut, { unit: 'full', privacy })}</b>
+                {' · '}30 日淨差額{' '}
+                <b style={{ color: cashflow30D.net30 >= 0 ? 'var(--up)' : 'var(--down)' }}>
+                  {fmtMoney(cashflow30D.net30, { unit: 'full', privacy, signed: true })}
+                </b>
+                {cashflow30D.tightestDay && (
+                  <span>
+                    {' · '}最大單日支出 {cashflow30D.tightestDay.label}（{fmtMoney(cashflow30D.tightestDay.outflow, { unit: 'full', privacy })}）
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-3 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'var(--up)' }} />
+                股息入帳
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'var(--down)' }} />
+                帳單／貸款扣款
+              </span>
+            </div>
+          </div>
+          <div className="h-44">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={cashflow30D.days} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} minTickGap={16} />
+                <YAxis
+                  tick={{ fontSize: 10, fill: 'var(--text-muted)' }}
+                  tickFormatter={(v) => (privacy ? '***' : `${Math.round(v / 1000)}k`)}
+                  width={44}
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload || !payload.length) return null;
+                    const row = payload[0]?.payload;
+                    if (!row) return null;
+                    return (
+                      <div
+                        className="rounded-xl p-3 text-xs shadow-xl border space-y-1 max-w-xs"
+                        style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                      >
+                        <div className="font-bold num-mono pb-1 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                          {row.date}
+                        </div>
+                        <div className="num-mono flex justify-between gap-4">
+                          <span style={{ color: 'var(--up)' }}>股息入帳</span>
+                          <b>{fmtMoney(row.inflow, { unit: 'full', privacy })}</b>
+                        </div>
+                        <div className="num-mono flex justify-between gap-4">
+                          <span style={{ color: 'var(--down)' }}>帳單扣款</span>
+                          <b>{fmtMoney(row.outflow, { unit: 'full', privacy })}</b>
+                        </div>
+                        {row.items.length > 0 && (
+                          <div className="pt-1 border-t text-[10px] space-y-0.5" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
+                            {row.items.slice(0, 6).map((it, idx) => (
+                              <div key={idx}>{it}</div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }}
+                />
+                <Bar dataKey="inflow" name="股息入帳" fill="var(--up)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="outflow" name="帳單扣款" fill="var(--down)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
 
       {/* Charts Row: 1-12M Ex-Dividend + Monthly Fixed Expenses */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

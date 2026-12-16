@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts';
+import {
   ShieldCheck,
   AlertTriangle,
   Plus,
@@ -123,6 +132,66 @@ export default function PledgeView({
           totalLoan
         ).toFixed(2)
       : 0;
+
+  // 12-Month Pledge Interest & Refinance Peak Calendar (Capital 6M/12M/18M + Yuanta 18M)
+  const peak12M = useMemo(() => {
+    const now = new Date();
+    const months = [];
+    const map = {};
+    for (let i = 0; i < 12; i++) {
+      const dt = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      const row = {
+        ym,
+        label: `${dt.getFullYear().toString().slice(2)}/${String(dt.getMonth() + 1).padStart(2, '0')}`,
+        capInterest: 0,
+        capRenewCount: 0,
+        capRefiCount: 0,
+        capRefiPrincipal: 0,
+        ytRefiCount: 0,
+        ytRefiPrincipal: 0,
+        details: [],
+      };
+      months.push(row);
+      map[ym] = row;
+    }
+
+    (cap.loans || []).forEach((l) => {
+      [
+        { d: l.d6m, kind: '6M展延' },
+        { d: l.d12m, kind: '12M展延' },
+        { d: l.d18m, kind: '18M借新還舊' },
+      ].forEach(({ d, kind }) => {
+        if (!d) return;
+        const ym = d.slice(0, 7);
+        if (!map[ym]) return;
+        map[ym].capInterest += l.periodInterest || 0;
+        if (kind === '18M借新還舊') {
+          map[ym].capRefiCount += 1;
+          map[ym].capRefiPrincipal += l.amount || 0;
+        } else {
+          map[ym].capRenewCount += 1;
+        }
+        map[ym].details.push(`群益 ${kind}：${l.plan || '借款'} ${(l.amount / 10000).toFixed(1)}萬（息 $${(l.periodInterest || 0).toLocaleString()}）`);
+      });
+    });
+
+    (yt.lots || []).forEach((lot) => {
+      if ((lot.status === '借款中' || lot.status === '額外擔保') && lot.endDate) {
+        const ym = lot.endDate.slice(0, 7);
+        if (!map[ym]) return;
+        map[ym].ytRefiCount += 1;
+        map[ym].ytRefiPrincipal += lot.loanAmount || 0;
+        map[ym].details.push(
+          lot.status === '借款中'
+            ? `元大 18M 到期：${lot.code} 借款 ${(lot.loanAmount / 10000).toFixed(0)}萬`
+            : `元大 18M 額外擔保：${lot.code} ${lot.shares.toLocaleString()}股`
+        );
+      }
+    });
+
+    return months;
+  }, [cap.loans, yt.lots]);
 
   // All 20-day urgent items across BOTH brokers
   const urgentItems = useMemo(() => {
@@ -523,6 +592,100 @@ export default function PledgeView({
           </div>
         </div>
       )}
+
+      {/* 12-Month Pledge Interest & Refinance Peak Chart */}
+      <div className="fin-card rounded-2xl p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 className="text-sm font-bold flex items-center gap-1.5">
+              <CalendarClock size={15} style={{ color: 'var(--accent)' }} />
+              未來 12 個月質押繳息與 18M 到期高峰行事曆
+            </h3>
+            <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              柱狀為群益當月應繳展延息，紅點標籤為 18M 借新還舊／元大到期筆數，提早備妥資金與額度
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'var(--accent)' }} />
+              群益應繳利息
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: '#ef4444' }} />
+              18M 借新還舊高峰
+            </span>
+          </div>
+        </div>
+        <div className="h-44">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={peak12M} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+              <YAxis
+                tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
+                tickFormatter={(v) => (privacy ? '***' : v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`)}
+                width={44}
+              />
+              <Tooltip
+                cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                content={({ active, payload }) => {
+                  if (!active || !payload || !payload.length) return null;
+                  const row = payload[0]?.payload;
+                  if (!row) return null;
+                  const totalRefi = row.capRefiCount + row.ytRefiCount;
+                  return (
+                    <div
+                      className="rounded-xl p-3 text-xs shadow-xl border space-y-1.5 max-w-xs"
+                      style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                    >
+                      <div className="font-bold pb-1 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <span>{row.ym}</span>
+                        <span className="num-mono" style={{ color: 'var(--accent)' }}>
+                          息 {fmtMoney(row.capInterest, { unit: 'full', privacy })}
+                        </span>
+                      </div>
+                      <div className="text-[11px] num-mono space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
+                        <div>群益展延：{row.capRenewCount} 筆 · 群益 18M 借新還舊：{row.capRefiCount} 筆</div>
+                        <div>元大 18M 到期：{row.ytRefiCount} 筆{row.ytRefiPrincipal > 0 ? ` (${Math.round(row.ytRefiPrincipal / 10000)}萬)` : ''}</div>
+                        {totalRefi > 0 && (
+                          <div className="font-bold pt-1" style={{ color: '#f87171' }}>
+                            本月 18M 到期本金合計：{fmtMoney(row.capRefiPrincipal + row.ytRefiPrincipal, { unit, privacy })}
+                          </div>
+                        )}
+                      </div>
+                      {row.details.length > 0 && (
+                        <div className="pt-1 border-t text-[10px] space-y-0.5 max-h-28 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
+                          {row.details.slice(0, 6).map((d, i) => (
+                            <div key={i}>• {d}</div>
+                          ))}
+                          {row.details.length > 6 && <div>…另有 {row.details.length - 6} 筆</div>}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }}
+              />
+              <Bar dataKey="capInterest" name="群益應繳息" fill="var(--accent)" radius={[5, 5, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        {/* Highlight peak months with 18M refinances */}
+        {peak12M.some((m) => m.capRefiCount + m.ytRefiCount > 0) && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
+            {peak12M
+              .filter((m) => m.capRefiCount + m.ytRefiCount > 0)
+              .map((m) => (
+                <span
+                  key={m.ym}
+                  className="px-2 py-0.5 rounded-lg num-mono font-semibold"
+                  style={{ background: 'rgba(239, 68, 68, 0.14)', color: '#f87171' }}
+                >
+                  {m.ym}：18M 到期 {m.capRefiCount + m.ytRefiCount} 筆（{fmtMoney(m.capRefiPrincipal + m.ytRefiPrincipal, { unit: 'wan', privacy })}）
+                </span>
+              ))}
+          </div>
+        )}
+      </div>
 
       {/* Broker Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">

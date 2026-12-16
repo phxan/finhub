@@ -112,6 +112,76 @@ function MaintenanceGauge({ ratio }) {
       <div className="text-[11px] font-medium mt-1" style={{ color: 'var(--text-secondary)' }}>
         整體實際質押維持率 (安全線 180%)
       </div>
+
+      {/* Row 4: Monthly Financial Review (本月 vs 上月底復盤) */}
+      {monthlyReview && (
+        <div className="fin-card rounded-2xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold">月度財務復盤戰報</span>
+              <span
+                className="text-[11px] px-2 py-0.5 rounded-full num-mono"
+                style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+              >
+                {monthlyReview.baseDate} → {monthlyReview.latestDate}
+              </span>
+            </div>
+            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              自動比對本月與上月底快照變化
+            </span>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+              <div style={{ color: 'var(--text-muted)' }}>本月淨資產變化</div>
+              <div
+                className="text-base font-extrabold mt-1 num-mono"
+                style={{ color: monthlyReview.nwDiff >= 0 ? 'var(--up)' : 'var(--down)' }}
+              >
+                {fmtMoney(monthlyReview.nwDiff, { unit, privacy, signed: true })}
+              </div>
+              <div className="text-[11px] num-mono mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {fmtPct(monthlyReview.nwPct, { signed: true })}
+              </div>
+            </div>
+
+            <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+              <div style={{ color: 'var(--text-muted)' }}>本月總負債變動</div>
+              <div
+                className="text-base font-extrabold mt-1 num-mono"
+                style={{ color: monthlyReview.debtDiff <= 0 ? 'var(--up)' : 'var(--warn)' }}
+              >
+                {fmtMoney(monthlyReview.debtDiff, { unit, privacy, signed: true })}
+              </div>
+              <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {monthlyReview.debtDiff < 0 ? '負債穩步下降中' : monthlyReview.debtDiff === 0 ? '負債持平' : '負債增加'}
+              </div>
+            </div>
+
+            <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+              <div style={{ color: 'var(--text-muted)' }}>預估月配息 & FIRE</div>
+              <div
+                className="text-base font-extrabold mt-1 num-mono"
+                style={{ color: monthlyReview.divDiff >= 0 ? 'var(--up)' : 'var(--down)' }}
+              >
+                {fmtMoney(monthlyReview.divDiff, { unit: 'full', privacy, signed: true })}
+              </div>
+              <div className="text-[11px] num-mono mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                自由度 {monthlyReview.fireDiff >= 0 ? '+' : ''}{monthlyReview.fireDiff.toFixed(1)}%
+              </div>
+            </div>
+
+            <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+              <div style={{ color: 'var(--text-muted)' }}>近 30 日維持率區間</div>
+              <div className="text-base font-extrabold mt-1 num-mono" style={{ color: 'var(--text-primary)' }}>
+                {monthlyReview.minRatio.toFixed(1)}% ~ {monthlyReview.maxRatio.toFixed(1)}%
+              </div>
+              <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {monthlyReview.minRatio >= 180 ? '全月穩守 180% 安全線' : '曾低於 180%，留意緩衝'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -120,6 +190,7 @@ export default function OverviewView({
   data,
   unit,
   privacy,
+  alerts = [],
   onOpenStressTest,
   onOpenDeltaModal,
   onNavigate,
@@ -127,8 +198,40 @@ export default function OverviewView({
   const [range, setRange] = useState('3M');
   const [chartTab, setChartTab] = useState('netWorth');
   const [donutMode, setDonutMode] = useState('assets');
+  const [radarCollapsed, setRadarCollapsed] = useState(false);
 
   const { latest, dailyDelta, stockSummary, holdings, history, annualRealized, meta } = data;
+  const warnAlerts = useMemo(() => (alerts || []).filter((a) => a.level === 'warn'), [alerts]);
+
+  // Monthly financial review: compare latest vs ~30 days ago (or previous month end)
+  const monthlyReview = useMemo(() => {
+    if (!history || history.length < 2) return null;
+    const latestRec = history[0];
+    const latestMonth = String(latestRec.date || '').slice(0, 7);
+    // Find last record of previous month, or fallback to 30 days back
+    let baseRec = history.find((h) => String(h.date || '').slice(0, 7) < latestMonth);
+    if (!baseRec) baseRec = history[Math.min(history.length - 1, 29)];
+    const windowRecs = history.slice(0, Math.min(history.length, 30));
+    const ratios = windowRecs.map((h) => h.maintenanceRatio).filter((v) => v > 0);
+    const minRatio = ratios.length ? Math.min(...ratios) : latest.maintenanceRatio;
+    const maxRatio = ratios.length ? Math.max(...ratios) : latest.maintenanceRatio;
+    const nwDiff = (latestRec.netWorth || 0) - (baseRec.netWorth || 0);
+    const nwPct = baseRec.netWorth ? (nwDiff / Math.abs(baseRec.netWorth)) * 100 : 0;
+    const debtDiff = (latestRec.totalLiabilities || 0) - (baseRec.totalLiabilities || 0);
+    const divDiff = (latestRec.monthlyDividend || 0) - (baseRec.monthlyDividend || 0);
+    const fireDiff = (latestRec.fireRatio || 0) - (baseRec.fireRatio || 0);
+    return {
+      baseDate: baseRec.date,
+      latestDate: latestRec.date,
+      nwDiff,
+      nwPct,
+      debtDiff,
+      divDiff,
+      fireDiff,
+      minRatio,
+      maxRatio,
+    };
+  }, [history, latest.maintenanceRatio]);
 
   const sparkData = useMemo(() => {
     return [...history.slice(0, 14)].reverse();
@@ -319,6 +422,52 @@ export default function OverviewView({
 
   return (
     <div className="space-y-4">
+      {/* Today's Action Radar (auto-hides when zero urgent warnings) */}
+      {warnAlerts.length > 0 && (
+        <div
+          className="rounded-2xl px-4 py-3 border transition"
+          style={{
+            background: 'var(--warn-bg)',
+            borderColor: 'rgba(245, 158, 11, 0.38)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold" style={{ color: 'var(--warn)' }}>
+              <ShieldAlert className="w-4 h-4 shrink-0" />
+              <span>今日行動雷達（{warnAlerts.length} 項待留意）</span>
+            </div>
+            <button
+              onClick={() => setRadarCollapsed((v) => !v)}
+              className="text-[11px] font-semibold hover:underline"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              {radarCollapsed ? '展開' : '收合'}
+            </button>
+          </div>
+          {!radarCollapsed && (
+            <div className="flex flex-wrap gap-2 mt-2.5">
+              {warnAlerts.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={a.action}
+                  className="text-left px-3 py-1.5 rounded-xl text-xs border transition hover:opacity-90 flex items-center gap-1.5"
+                  style={{
+                    background: 'var(--bg-card)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                  title={a.desc}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--warn)' }} />
+                  <span className="font-semibold">{a.title}</span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Row 1: 4 KPI Cards with Sparklines */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {kpis.map((k) => {
@@ -924,6 +1073,76 @@ export default function OverviewView({
           </div>
         </div>
       </div>
+
+      {/* Row 4: Monthly Financial Review (本月 vs 上月底復盤) */}
+      {monthlyReview && (
+        <div className="fin-card rounded-2xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold">月度財務復盤戰報</span>
+              <span
+                className="text-[11px] px-2 py-0.5 rounded-full num-mono"
+                style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+              >
+                {monthlyReview.baseDate} → {monthlyReview.latestDate}
+              </span>
+            </div>
+            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              自動比對本月與上月底快照變化
+            </span>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+              <div style={{ color: 'var(--text-muted)' }}>本月淨資產變化</div>
+              <div
+                className="text-base font-extrabold mt-1 num-mono"
+                style={{ color: monthlyReview.nwDiff >= 0 ? 'var(--up)' : 'var(--down)' }}
+              >
+                {fmtMoney(monthlyReview.nwDiff, { unit, privacy, signed: true })}
+              </div>
+              <div className="text-[11px] num-mono mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {fmtPct(monthlyReview.nwPct, { signed: true })}
+              </div>
+            </div>
+
+            <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+              <div style={{ color: 'var(--text-muted)' }}>本月總負債變動</div>
+              <div
+                className="text-base font-extrabold mt-1 num-mono"
+                style={{ color: monthlyReview.debtDiff <= 0 ? 'var(--up)' : 'var(--warn)' }}
+              >
+                {fmtMoney(monthlyReview.debtDiff, { unit, privacy, signed: true })}
+              </div>
+              <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {monthlyReview.debtDiff < 0 ? '負債穩步下降中' : monthlyReview.debtDiff === 0 ? '負債持平' : '負債增加'}
+              </div>
+            </div>
+
+            <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+              <div style={{ color: 'var(--text-muted)' }}>預估月配息 & FIRE</div>
+              <div
+                className="text-base font-extrabold mt-1 num-mono"
+                style={{ color: monthlyReview.divDiff >= 0 ? 'var(--up)' : 'var(--down)' }}
+              >
+                {fmtMoney(monthlyReview.divDiff, { unit: 'full', privacy, signed: true })}
+              </div>
+              <div className="text-[11px] num-mono mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                自由度 {monthlyReview.fireDiff >= 0 ? '+' : ''}{monthlyReview.fireDiff.toFixed(1)}%
+              </div>
+            </div>
+
+            <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+              <div style={{ color: 'var(--text-muted)' }}>近 30 日維持率區間</div>
+              <div className="text-base font-extrabold mt-1 num-mono" style={{ color: 'var(--text-primary)' }}>
+                {monthlyReview.minRatio.toFixed(1)}% ~ {monthlyReview.maxRatio.toFixed(1)}%
+              </div>
+              <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {monthlyReview.minRatio >= 180 ? '全月穩守 180% 安全線' : '曾低於 180%，留意緩衝'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

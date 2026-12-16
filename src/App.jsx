@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   Briefcase,
@@ -16,13 +16,16 @@ import {
   ShieldAlert,
   ShieldCheck,
   Receipt,
+  ImagePlus,
+  Loader2,
+  CheckCircle2,
   Lock,
   Menu,
   X,
 } from 'lucide-react';
 import { THEMES } from './themes';
 import { daysBetween, fmtMoney, detectOverdrafts } from './utils/format';
-import { isGasEnv, gasGet } from './utils/gasApi';
+import { isGasEnv, gasGet, gasPost } from './utils/gasApi';
 import OverviewView from './components/OverviewView';
 import PortfolioView from './components/PortfolioView';
 import CashflowView from './components/CashflowView';
@@ -223,6 +226,53 @@ export default function App() {
   const [showDeltaModal, setShowDeltaModal] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
+  const inboxFileRef = useRef(null);
+  const [inboxUploading, setInboxUploading] = useState('');
+  const [inboxToast, setInboxToast] = useState(null);
+
+  const handleInboxUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    let okCount = 0;
+    let lastErr = '';
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      setInboxUploading(`${i + 1}/${files.length}`);
+      try {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const str = String(reader.result || '');
+            const idx = str.indexOf(',');
+            resolve(idx >= 0 ? str.slice(idx + 1) : str);
+          };
+          reader.onerror = () => reject(new Error('讀取檔案失敗'));
+          reader.readAsDataURL(f);
+        });
+        const json = await gasPost(apiUrl, authToken, {
+          action: 'drive_upload_inbox',
+          fileName: f.name,
+          mimeType: f.type || 'image/png',
+          base64,
+        });
+        if (json && json.ok) okCount++;
+        else lastErr = json?.error || '上傳失敗';
+      } catch (err) {
+        lastErr = err?.message || String(err);
+      }
+    }
+    setInboxUploading('');
+    if (okCount > 0) {
+      setInboxToast({
+        type: 'ok',
+        msg: `已上傳 ${okCount} 個檔案至「1-收件匣」${lastErr ? `（部分失敗：${lastErr}）` : ''}`,
+      });
+    } else {
+      setInboxToast({ type: 'err', msg: `上傳失敗：${lastErr || '請確認 GAS 已授權 Drive 權限'}` });
+    }
+    setTimeout(() => setInboxToast(null), 5000);
+  };
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -698,6 +748,30 @@ export default function App() {
               ))}
             </div>
 
+            {/* 1-Click Upload Image to Coupon Inbox (Google Drive 1-收件匣) */}
+            <input
+              ref={inboxFileRef}
+              type="file"
+              accept="image/*,.pdf"
+              multiple
+              className="hidden"
+              onChange={handleInboxUpload}
+            />
+            <button
+              onClick={() => inboxFileRef.current?.click()}
+              disabled={Boolean(inboxUploading)}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition inline-flex items-center gap-1.5 hover:opacity-90"
+              style={{
+                background: inboxUploading ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+                borderColor: inboxUploading ? 'var(--border-strong)' : 'var(--border-subtle)',
+                color: inboxUploading ? 'var(--accent)' : 'var(--text-primary)',
+              }}
+              title="點擊直接選取圖片或票券截圖，自動上傳至 Google Drive「1-收件匣」"
+            >
+              {inboxUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{inboxUploading ? `上傳 ${inboxUploading}` : '上傳收件匣'}</span>
+            </button>
+
             {/* Unit Toggle */}
             <button
               onClick={() => setUnit((u) => (u === 'wan' ? 'full' : 'wan'))}
@@ -788,6 +862,7 @@ export default function App() {
               data={data}
               unit={unit}
               privacy={privacy}
+              alerts={alerts}
               onOpenStressTest={() => setShowStressModal(true)}
               onOpenDeltaModal={() => setShowDeltaModal(true)}
               onNavigate={setActiveTab}
@@ -906,6 +981,19 @@ export default function App() {
       </div>
 
       {/* Modals */}
+      {inboxToast && (
+        <div
+          className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-2xl border flex items-center gap-2.5"
+          style={{
+            background: inboxToast.type === 'err' ? '#7f1d1d' : '#064e3b',
+            borderColor: inboxToast.type === 'err' ? '#ef4444' : '#10b981',
+            color: '#fff',
+          }}
+        >
+          {inboxToast.type === 'err' ? <ShieldAlert className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+          <span>{inboxToast.msg}</span>
+        </div>
+      )}
       <StressTestModal
         open={showStressModal}
         onClose={() => setShowStressModal(false)}
