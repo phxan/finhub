@@ -30,6 +30,7 @@ export default function CashflowView({ data, unit, privacy }) {
   const [debtSortBy, setDebtSortBy] = useState('amount');
   const [debtSortDir, setDebtSortDir] = useState('desc');
   const [rateHikeBps, setRateHikeBps] = useState(0); // 0, 25 (1碼), 50 (2碼), 100 (4碼), 150 (6碼)
+  const [show30dDetail, setShow30dDetail] = useState(false);
 
   // 30-Day Unified Cashflow Forecast (All 13 Bank Ledgers + Dividend Pay + Bills + Cathay DCA + Managed Funds)
   const cashflow30D = useMemo(() => {
@@ -54,23 +55,27 @@ export default function CashflowView({ data, unit, privacy }) {
     }
 
     // 1. All 13 bank accounts' upcoming 30-day scheduled entries (交割款、TISA、房信貸、信用卡、預約配息等)
+    // Exclude pure internal transfers between own bank accounts so net cashflow isn't inflated
+    const INTERNAL_TRANSFER_RE = /^(中國信託|群益證券|國泰世華|LINE\s*BANK|Richart|永豐大戶|台北富邦|聯邦銀行|日盛銀行|台新銀行|台灣銀行|彰化銀行|中華郵局|口袋帳戶)$/i;
     const hasCathayDca = { v: false };
     (upcomingLedgerEvents || []).forEach((ev) => {
       const iso = String(ev.date || '').slice(0, 10);
       const bucket = map[iso];
       if (!bucket || !ev.amount) return;
+      const titleClean = String(ev.title || '').trim();
+      if (INTERNAL_TRANSFER_RE.test(titleClean)) return;
       const amt = Math.round(ev.amount);
-      if (ev.accountId === 'cathay' && /定期定額|定扣/.test(ev.title || '')) hasCathayDca.v = true;
+      if (ev.accountId === 'cathay' && /定期定額|定扣/.test(titleClean)) hasCathayDca.v = true;
       if (ev.type === 'deposit') {
         bucket.inflow += amt;
-        bucket.items.push(`+[${ev.accountName}] ${ev.title} $${amt.toLocaleString()}`);
+        bucket.items.push(`+[${ev.accountName}] ${titleClean} $${amt.toLocaleString()}`);
       } else {
         bucket.outflow += amt;
-        bucket.items.push(`-[${ev.accountName}] ${ev.title} $${amt.toLocaleString()}`);
+        bucket.items.push(`-[${ev.accountName}] ${titleClean} $${amt.toLocaleString()}`);
       }
       bucket._ledgerKeys.add(`${ev.type}:${amt}`);
       // Store stock code if present for dividend dedup
-      const codeM = String(ev.title || '').match(/\b(00\d{2,4}[A-Z]?|\d{4})\b/);
+      const codeM = titleClean.match(/\b(00\d{2,4}[A-Z]?|\d{4})\b/);
       if (codeM) bucket._ledgerKeys.add(`code:${codeM[1]}`);
     });
 
@@ -312,12 +317,19 @@ export default function CashflowView({ data, unit, privacy }) {
             <div className="flex items-center gap-3 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'var(--up)' }} />
-                股息入帳
+                入帳
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'var(--down)' }} />
-                帳單／貸款扣款
+                支出
               </span>
+              <button
+                onClick={() => setShow30dDetail((v) => !v)}
+                className="px-2 py-0.5 rounded-lg font-semibold border transition hover:opacity-90"
+                style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+              >
+                {show30dDetail ? '收合明細' : '展開明細'}
+              </button>
             </div>
           </div>
           <div className="h-44">
@@ -363,11 +375,33 @@ export default function CashflowView({ data, unit, privacy }) {
                     );
                   }}
                 />
-                <Bar dataKey="inflow" name="股息入帳" fill="var(--up)" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="outflow" name="帳單扣款" fill="var(--down)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="inflow" name="入帳" fill="var(--up)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="outflow" name="支出" fill="var(--down)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
+          {show30dDetail && (
+            <div className="mt-3 pt-3 border-t grid grid-cols-1 md:grid-cols-2 gap-1.5 text-[11px] max-h-56 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+              {cashflow30D.days
+                .filter((d) => d.items.length > 0)
+                .map((d) => (
+                  <div key={d.date} className="rounded-lg px-2.5 py-1.5" style={{ background: 'var(--bg-elevated)' }}>
+                    <div className="font-bold num-mono flex items-center justify-between mb-0.5">
+                      <span>{d.date}</span>
+                      <span>
+                        {d.inflow > 0 && <span style={{ color: 'var(--up)' }}>+{fmtMoney(d.inflow, { unit: 'full', privacy })} </span>}
+                        {d.outflow > 0 && <span style={{ color: 'var(--down)' }}>-{fmtMoney(d.outflow, { unit: 'full', privacy })}</span>}
+                      </span>
+                    </div>
+                    <div className="space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
+                      {d.items.map((it, idx) => (
+                        <div key={idx} className="truncate">{it}</div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
         </div>
       )}
 
