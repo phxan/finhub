@@ -190,6 +190,7 @@ function normalizePayload(raw) {
     tisa: raw.tisa || null,
     pledge: raw.pledge || null,
     bills: raw.bills || null,
+    upcomingLedgerEvents: raw.upcomingLedgerEvents || [],
     events: raw.events || [],
     history: raw.history || [],
   };

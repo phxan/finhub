@@ -15,12 +15,23 @@ import { Wallet, CreditCard, Calendar, ArrowLeftRight, ArrowUpDown, TrendingDown
 import { fmtMoney } from '../utils/format';
 
 export default function CashflowView({ data, unit, privacy }) {
-  const { latest, bankAccounts, debtItems, futureExpenses, loanSchedule, dcaReserve, dividendCalendar, bills } = data;
+  const {
+    latest,
+    bankAccounts,
+    debtItems,
+    futureExpenses,
+    loanSchedule,
+    dcaReserve,
+    dividendCalendar,
+    bills,
+    upcomingLedgerEvents,
+    managedFunds,
+  } = data;
   const [debtSortBy, setDebtSortBy] = useState('amount');
   const [debtSortDir, setDebtSortDir] = useState('desc');
   const [rateHikeBps, setRateHikeBps] = useState(0); // 0, 25 (1碼), 50 (2碼), 100 (4碼), 150 (6碼)
 
-  // 30-Day Unified Cashflow Forecast (Dividend Pay Events + Known Bills)
+  // 30-Day Unified Cashflow Forecast (All 13 Bank Ledgers + Dividend Pay + Bills + Cathay DCA + Managed Funds)
   const cashflow30D = useMemo(() => {
     const now = new Date();
     const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -36,28 +47,103 @@ export default function CashflowView({ data, unit, privacy }) {
         outflow: 0,
         net: 0,
         items: [],
+        _ledgerKeys: new Set(),
       };
       days.push(rec);
       map[iso] = rec;
     }
 
-    // 1. Expected dividend payouts (inflow)
-    (dividendCalendar?.payEvents || []).forEach((ev) => {
+    // 1. All 13 bank accounts' upcoming 30-day scheduled entries (交割款、TISA、房信貸、信用卡、預約配息等)
+    const hasCathayDca = { v: false };
+    (upcomingLedgerEvents || []).forEach((ev) => {
       const iso = String(ev.date || '').slice(0, 10);
-      if (map[iso] && ev.amount > 0) {
-        map[iso].inflow += Math.round(ev.amount);
-        map[iso].items.push(`+${ev.code || ''} ${ev.name || '配息'} $${Math.round(ev.amount).toLocaleString()}`);
+      const bucket = map[iso];
+      if (!bucket || !ev.amount) return;
+      const amt = Math.round(ev.amount);
+      if (ev.accountId === 'cathay' && /定期定額|定扣/.test(ev.title || '')) hasCathayDca.v = true;
+      if (ev.type === 'deposit') {
+        bucket.inflow += amt;
+        bucket.items.push(`+[${ev.accountName}] ${ev.title} $${amt.toLocaleString()}`);
+      } else {
+        bucket.outflow += amt;
+        bucket.items.push(`-[${ev.accountName}] ${ev.title} $${amt.toLocaleString()}`);
       }
+      bucket._ledgerKeys.add(`${ev.type}:${amt}`);
+      // Store stock code if present for dividend dedup
+      const codeM = String(ev.title || '').match(/\b(00\d{2,4}[A-Z]?|\d{4})\b/);
+      if (codeM) bucket._ledgerKeys.add(`code:${codeM[1]}`);
     });
 
-    // 2. Known upcoming bills (outflow)
+    // 2. Expected dividend payouts (deduplicated against ledger entries on same day)
+    (dividendCalendar?.payEvents || []).forEach((ev) => {
+      const iso = String(ev.date || '').slice(0, 10);
+      const bucket = map[iso];
+      if (!bucket || !(ev.amount > 0)) return;
+      const amt = Math.round(ev.amount);
+      const code = String(ev.code || '').trim();
+      if ((code && bucket._ledgerKeys.has(`code:${code}`)) || bucket._ledgerKeys.has(`deposit:${amt}`)) return;
+      bucket.inflow += amt;
+      bucket.items.push(`+[配息預估] ${code} ${ev.name || ''} $${amt.toLocaleString()}`);
+      bucket._ledgerKeys.add(`deposit:${amt}`);
+    });
+
+    // 3. Known upcoming bills from 財務總控台（新） (deduplicated against ledger withdrawals on same day/amount)
     (bills?.items || []).forEach((b) => {
       const iso = String(b.payDate || b.dueDate || '').slice(0, 10);
-      if (map[iso] && b.amount > 0) {
-        map[iso].outflow += Math.round(b.amount);
-        map[iso].items.push(`-${b.title} $${Math.round(b.amount).toLocaleString()}`);
-      }
+      const bucket = map[iso];
+      if (!bucket || !(b.amount > 0)) return;
+      const amt = Math.round(b.amount);
+      if (bucket._ledgerKeys.has(`withdraw:${amt}`)) return;
+      bucket.outflow += amt;
+      bucket.items.push(`-[帳單] ${b.title} $${amt.toLocaleString()}`);
+      bucket._ledgerKeys.add(`withdraw:${amt}`);
     });
+
+    // 4. Cathay regular DCA (monthly 10th) if not already recorded in Cathay ledger
+    if (!hasCathayDca.v && dcaReserve?.monthlyBudget > 0) {
+      const dcaAmt = Math.round(dcaReserve.monthlyBudget);
+      days.forEach((bucket) => {
+        if (bucket.date.endsWith('-10')) {
+          bucket.outflow += dcaAmt;
+          bucket.items.push(`-[國泰世華] 定期定額預估 (每月10日) $${dcaAmt.toLocaleString()}`);
+        }
+      });
+    }
+
+    // 5. Parents' Managed Funds Payouts (02/01 2%保底、05/01、11/01 半年分潤) if within 30 days
+    if (managedFunds?.members) {
+      const momP = managedFunds.members.mom?.principal || 0;
+      const dadP = managedFunds.members.dad?.principal || 0;
+      const effYield = ((latest.portfolioYield || 6.82) * 0.85) / 100;
+      const ceil100 = (n) => (n > 0 ? Math.ceil(n / 100) * 100 : 0);
+      days.forEach((bucket) => {
+        const md = bucket.date.slice(5);
+        if (md === '02-01') {
+          const momAmt = ceil100(momP * 0.02);
+          const dadAmt = ceil100(dadP * 0.02);
+          if (momAmt > 0 && !bucket._ledgerKeys.has(`withdraw:${momAmt}`)) {
+            bucket.outflow += momAmt;
+            bucket.items.push(`-[台灣銀行] 媽媽 2% 保底分潤預估 $${momAmt.toLocaleString()}`);
+          }
+          if (dadAmt > 0 && !bucket._ledgerKeys.has(`withdraw:${dadAmt}`)) {
+            bucket.outflow += dadAmt;
+            bucket.items.push(`-[LINE BANK] 爸爸 2% 保底分潤預估 $${dadAmt.toLocaleString()}`);
+          }
+        } else if (md === '05-01' || md === '11-01') {
+          const halfExtra = Math.max(0, effYield - 0.02) / 2;
+          const momAmt = ceil100(momP * halfExtra);
+          const dadAmt = ceil100(dadP * halfExtra);
+          if (momAmt > 0 && !bucket._ledgerKeys.has(`withdraw:${momAmt}`)) {
+            bucket.outflow += momAmt;
+            bucket.items.push(`-[台灣銀行] 媽媽半年分潤預估 $${momAmt.toLocaleString()}`);
+          }
+          if (dadAmt > 0 && !bucket._ledgerKeys.has(`withdraw:${dadAmt}`)) {
+            bucket.outflow += dadAmt;
+            bucket.items.push(`-[LINE BANK] 爸爸半年分潤預估 $${dadAmt.toLocaleString()}`);
+          }
+        }
+      });
+    }
 
     let totalIn = 0;
     let totalOut = 0;
@@ -72,7 +158,7 @@ export default function CashflowView({ data, unit, privacy }) {
     });
 
     return { days, totalIn, totalOut, net30: totalIn - totalOut, tightestDay };
-  }, [dividendCalendar, bills]);
+  }, [dividendCalendar, bills, upcomingLedgerEvents, dcaReserve, managedFunds, latest.portfolioYield]);
 
   const toggleDebtSort = (field) => {
     if (debtSortBy === field) setDebtSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
@@ -187,11 +273,11 @@ export default function CashflowView({ data, unit, privacy }) {
             <div>
               <div className="text-sm font-bold flex items-center gap-1.5">
                 <ArrowLeftRight className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                未來 30 天全戶現金流調度預報（股息入帳 vs 待繳帳單）
+                未來 30 天全戶現金流調度預報（全帳戶預約＋定扣＋分潤＋帳單＋配息）
               </div>
               <div className="text-[11px] mt-0.5 num-mono" style={{ color: 'var(--text-muted)' }}>
                 預計入帳 <b style={{ color: 'var(--up)' }}>{fmtMoney(cashflow30D.totalIn, { unit: 'full', privacy })}</b>
-                {' · '}已知帳單 <b style={{ color: 'var(--down)' }}>{fmtMoney(cashflow30D.totalOut, { unit: 'full', privacy })}</b>
+                {' · '}預計支出 <b style={{ color: 'var(--down)' }}>{fmtMoney(cashflow30D.totalOut, { unit: 'full', privacy })}</b>
                 {' · '}30 日淨差額{' '}
                 <b style={{ color: cashflow30D.net30 >= 0 ? 'var(--up)' : 'var(--down)' }}>
                   {fmtMoney(cashflow30D.net30, { unit: 'full', privacy, signed: true })}
@@ -239,11 +325,11 @@ export default function CashflowView({ data, unit, privacy }) {
                           {row.date}
                         </div>
                         <div className="num-mono flex justify-between gap-4">
-                          <span style={{ color: 'var(--up)' }}>股息入帳</span>
+                          <span style={{ color: 'var(--up)' }}>預計入帳</span>
                           <b>{fmtMoney(row.inflow, { unit: 'full', privacy })}</b>
                         </div>
                         <div className="num-mono flex justify-between gap-4">
-                          <span style={{ color: 'var(--down)' }}>帳單扣款</span>
+                          <span style={{ color: 'var(--down)' }}>預計支出</span>
                           <b>{fmtMoney(row.outflow, { unit: 'full', privacy })}</b>
                         </div>
                         {row.items.length > 0 && (
