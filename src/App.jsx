@@ -15,6 +15,7 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Receipt,
   Lock,
   Menu,
   X,
@@ -31,6 +32,7 @@ import LedgerView from './components/LedgerView';
 import ManagedFundsView from './components/ManagedFundsView';
 import TisaView from './components/TisaView';
 import PledgeView from './components/PledgeView';
+import BillsView from './components/BillsView';
 import SettingsView from './components/SettingsView';
 import StressTestModal from './components/StressTestModal';
 import DeltaAttributionModal from './components/DeltaAttributionModal';
@@ -45,6 +47,7 @@ const NAV_ITEMS = [
   { id: 'cashflow', label: '現金流負債', icon: ArrowLeftRight },
   { id: 'pledge', label: '質押管理', icon: ShieldCheck },
   { id: 'ledger', label: '帳務管理', icon: BookOpen },
+  { id: 'bills', label: '帳單待繳', icon: Receipt },
   { id: 'managed', label: '代操管理', icon: Users },
   { id: 'tisa', label: 'TISA 專區', icon: Sparkles },
   { id: 'calendar', label: '除息日曆', icon: CalendarDays },
@@ -183,6 +186,7 @@ function normalizePayload(raw) {
     managedFunds: raw.managedFunds || null,
     tisa: raw.tisa || null,
     pledge: raw.pledge || null,
+    bills: raw.bills || null,
     events: raw.events || [],
     history: raw.history || [],
   };
@@ -404,6 +408,28 @@ export default function App() {
           desc: `${parts.join('、')}，點擊前往「質押管理」一鍵註記或展延`,
           action: () => {
             setActiveTab('pledge');
+            setShowAlerts(false);
+          },
+        });
+      }
+    }
+    if (data.bills && Array.isArray(data.bills.items)) {
+      const manualSoon = data.bills.items.filter((b) => !b.isAutoDebit && b.daysLeft >= 0 && b.daysLeft <= 14);
+      const checkBill = data.bills.items.filter((b) => b.shouldCheckBill);
+      if (manualSoon.length > 0 || checkBill.length > 0) {
+        const parts = [];
+        if (manualSoon.length > 0) {
+          const names = manualSoon.slice(0, 2).map((b) => b.title).join('、');
+          parts.push(`${manualSoon.length} 筆手動繳費將到期（${names}${manualSoon.length > 2 ? '…' : ''}）`);
+        }
+        if (checkBill.length > 0) parts.push(`${checkBill.length} 筆應出帳待確認`);
+        list.push({
+          id: 'bills-due-soon',
+          level: 'warn',
+          title: `帳單提醒：${parts.join('、')}`,
+          desc: '點擊前往「帳單待繳」查看明細與繳費管道',
+          action: () => {
+            setActiveTab('bills');
             setShowAlerts(false);
           },
         });
@@ -815,6 +841,15 @@ export default function App() {
                     : prev
                 )
               }
+            />
+          )}
+          {activeTab === 'bills' && (
+            <BillsView
+              data={data}
+              unit={unit}
+              privacy={privacy}
+              syncing={syncing}
+              onRefresh={() => loadData(authToken, apiUrl, false)}
             />
           )}
           {activeTab === 'managed' && (
