@@ -994,8 +994,8 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                 type="text"
                                 value={editingRow.title}
                                 onChange={(e) => setEditingRow({ ...editingRow, title: e.target.value })}
-                                className="px-1.5 py-1 rounded-lg border text-xs w-full"
-                                style={{ background: 'var(--bg-card)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                                className="px-1.5 py-1 rounded-lg border text-xs w-full min-w-[100px]"
+                                style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
                               />
                               <select
                                 value={editingRow.status || 'normal'}

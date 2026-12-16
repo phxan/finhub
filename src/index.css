@@ -4,6 +4,7 @@
 
 :root,
 [data-theme="obsidian"] {
+  color-scheme: dark;
   /* Pure Minimalist Matte Black + Deep Cobalt Blue */
   --bg-app: #09090b;
   --bg-sidebar: #0c0c0f;
@@ -32,6 +33,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg-app: #f3f5f9;
   --bg-sidebar: #ffffff;
   --bg-card: #ffffff;
@@ -59,6 +61,7 @@
 }
 
 [data-theme="orange"] {
+  color-scheme: dark;
   --bg-app: #0a0a0c;
   --bg-sidebar: #101013;
   --bg-card: rgba(20, 20, 24, 0.94);
@@ -87,6 +90,7 @@
 }
 
 [data-theme="titanium"] {
+  color-scheme: dark;
   --bg-app: #111317;
   --bg-sidebar: #16191f;
   --bg-card: linear-gradient(145deg, rgba(33, 38, 46, 0.92), rgba(23, 26, 32, 0.95));
@@ -189,6 +193,17 @@ body {
   font-family: "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "zero" 0;
+}
+
+/* Ensure native select/option & date pickers use solid theme surface (fixes Windows Chrome / GAS iframe white-on-white) */
+select {
+  background-color: var(--bg-sidebar) !important;
+  color: var(--text-primary) !important;
+}
+
+select option {
+  background-color: var(--bg-sidebar);
+  color: var(--text-primary);
 }
 
 /* Custom subtle scrollbars */
