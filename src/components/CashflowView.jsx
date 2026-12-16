@@ -87,13 +87,33 @@ export default function CashflowView({ data, unit, privacy }) {
       bucket._ledgerKeys.add(`deposit:${amt}`);
     });
 
-    // 3. Known upcoming bills from 財務總控台（新） (deduplicated against ledger withdrawals on same day/amount)
+    // 3. Known upcoming bills from 財務總控台（新）
+    // Deduplicate against bank ledger withdrawals within ±7 days (handles holiday/weekend debit shifts like 1/1 -> 1/4 or 12/20 -> 12/21!)
+    const ledgerWithdrawals = (upcomingLedgerEvents || [])
+      .filter((ev) => ev.type === 'withdraw' && ev.amount > 0 && ev.date)
+      .map((ev) => ({
+        ms: new Date(`${String(ev.date).slice(0, 10)}T00:00:00`).getTime(),
+        amt: Math.round(ev.amount),
+        title: String(ev.title || '').replace(/\s+/g, ''),
+      }));
+
     (bills?.items || []).forEach((b) => {
       const iso = String(b.payDate || b.dueDate || '').slice(0, 10);
       const bucket = map[iso];
       if (!bucket || !(b.amount > 0)) return;
       const amt = Math.round(b.amount);
       if (bucket._ledgerKeys.has(`withdraw:${amt}`)) return;
+      const bMs = new Date(`${iso}T00:00:00`).getTime();
+      const bTitle = String(b.title || '').replace(/\s+/g, '');
+      const hasNearbyLedger = ledgerWithdrawals.some((lw) => {
+        if (Math.abs(lw.ms - bMs) > 7 * 86400000) return false;
+        if (lw.amt === amt) return true;
+        if (bTitle && lw.title && (lw.title.includes(bTitle) || bTitle.includes(lw.title))) return true;
+        if (bTitle.includes('增貸') && lw.title.includes('增貸')) return true;
+        if (bTitle.includes('房貸') && !bTitle.includes('增貸') && lw.title.includes('原貸')) return true;
+        return false;
+      });
+      if (hasNearbyLedger) return;
       bucket.outflow += amt;
       bucket.items.push(`-[帳單] ${b.title} $${amt.toLocaleString()}`);
       bucket._ledgerKeys.add(`withdraw:${amt}`);
