@@ -935,8 +935,16 @@ export default function App() {
               privacy={privacy}
               apiUrl={apiUrl}
               authToken={authToken}
-              onManagedUpdated={(nextManaged) =>
-                setData((prev) => (prev ? { ...prev, managedFunds: nextManaged } : prev))
+              onManagedUpdated={(nextManaged, nextUpcoming) =>
+                setData((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        managedFunds: nextManaged,
+                        upcomingLedgerEvents: nextUpcoming || prev.upcomingLedgerEvents,
+                      }
+                    : prev
+                )
               }
             />
           )}

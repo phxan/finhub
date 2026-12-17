@@ -479,6 +479,89 @@ export default function TisaView({ data, unit, privacy, apiUrl, authToken, synci
         </div>
       </div>
 
+      {/* Row 3.5: CTBC VIP 1500萬 Dual-Basis Historical Progress Trend */}
+      {data.ctbcVip && Array.isArray(data.ctbcVip.history) && data.ctbcVip.history.length > 0 && (
+        <div className="fin-card rounded-2xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <div className="text-sm font-bold flex items-center gap-1.5">
+                <TrendingUp className="w-4 h-4" style={{ color: '#d4af6a' }} />
+                中信財管 VIP 1,500 萬雙口徑歷史趨勢（每日自動快照）
+              </div>
+              <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                每日同步自動寫入「Ctbc_Vip_Snapshots」，長期追蹤銀行認列（含本金）與實際淨值（含市值）的收斂與達標軌跡
+              </div>
+            </div>
+            <div className="flex items-center gap-3 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-0.5 inline-block" style={{ background: '#d4af6a' }} />
+                銀行認列 AUM
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-0.5 inline-block" style={{ background: '#38bdf8' }} />
+                實際淨值 AUM
+              </span>
+              <span className="num-mono" style={{ color: 'var(--text-muted)' }}>
+                累計 {data.ctbcVip.history.length} 天
+              </span>
+            </div>
+          </div>
+          <div className="h-[210px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={data.ctbcVip.history} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
+                  tickFormatter={(v) => String(v).slice(5)}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  domain={['auto', (dataMax) => Math.max(dataMax, 15500000)]}
+                  tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+                  tickFormatter={(v) => (privacy ? '***' : `${Math.round(v / 10000)}萬`)}
+                  width={54}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <Tooltip
+                  content={({ active, payload, label }) => {
+                    if (!active || !payload?.length) return null;
+                    const d = payload[0].payload;
+                    return (
+                      <div
+                        className="rounded-xl px-3 py-2 text-xs shadow-xl border space-y-1"
+                        style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                      >
+                        <div className="font-bold num-mono">{label}</div>
+                        <div className="num-mono" style={{ color: '#d4af6a' }}>
+                          銀行認列：{fmtMoney(d.aumByPrincipal, { unit, privacy })} ({((d.aumByPrincipal / 15000000) * 100).toFixed(1)}%)
+                        </div>
+                        <div className="num-mono" style={{ color: '#38bdf8' }}>
+                          實際淨值：{fmtMoney(d.aumByNav, { unit, privacy })} ({((d.aumByNav / 15000000) * 100).toFixed(1)}%)
+                        </div>
+                        <div className="text-[10px] num-mono pt-0.5 border-t" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
+                          基金市值 {fmtMoney(d.fundMv, { unit: 'wan', privacy })} · 房貸40% {fmtMoney(d.loan40Pct, { unit: 'wan', privacy })} · 現金 {fmtMoney(d.ctbcCash, { unit: 'wan', privacy })}
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <ReferenceLine
+                  y={15000000}
+                  stroke="#d4af6a"
+                  strokeDasharray="4 4"
+                  label={{ value: '1,500萬 VIP', position: 'insideTopRight', fill: '#d4af6a', fontSize: 10 }}
+                />
+                <Line type="monotone" dataKey="aumByPrincipal" stroke="#d4af6a" strokeWidth={2.4} dot={{ r: 3 }} name="銀行認列" />
+                <Line type="monotone" dataKey="aumByNav" stroke="#38bdf8" strokeWidth={2.2} dot={{ r: 3 }} name="實際淨值" />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
       {/* Row 4: 2026-2034 VIP Roadmap Chart + Contribution History */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         {tisa.roadmap?.length > 0 && (

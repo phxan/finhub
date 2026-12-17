@@ -150,8 +150,8 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
         ...payload,
       });
       if (!json.ok) throw new Error(json.error || '寫入失敗');
-      if (json.managedFunds && onManagedUpdated) onManagedUpdated(json.managedFunds);
-      showNotice('ok', okMsg || '已同步寫回中樞表與「咕投」N3/Q5/Y5');
+      if (json.managedFunds && onManagedUpdated) onManagedUpdated(json.managedFunds, json.upcomingLedgerEvents);
+      showNotice('ok', okMsg || '已同步寫回「咕投」並更新台灣銀行／LINE BANK 預約分潤');
       return json;
     } catch (err) {
       showNotice('err', `寫入失敗：${err.message}`);
@@ -229,7 +229,33 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
   const handleSyncRateToSheet = async () => {
     await callManagedApi(
       { action: 'managed_sync_rate', factorPct },
-      `已將方案 B 基準 (${baseYield.toFixed(2)}%) 與總本金同步回寫「咕投」N3/Q5/Y5`
+      `已同步回寫「咕投」(${baseYield.toFixed(2)}%) 並自動更新台灣銀行／LINE BANK 未來分潤預約列`
+    );
+  };
+
+  const rateLock = mf?.rateLock || null;
+  const nextSemiPeriodKey = useMemo(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const md = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (md < '05-01') return `${y}-may1`;
+    if (md < '11-01') return `${y}-nov1`;
+    return `${y + 1}-may1`;
+  }, []);
+
+  const handleLockRate = async () => {
+    const label = nextSemiPeriodKey.endsWith('may1') ? `${nextSemiPeriodKey.slice(0, 4)}/05/01` : `${nextSemiPeriodKey.slice(0, 4)}/11/01`;
+    if (!window.confirm(`確定鎖定「${label}」分潤基準利率為 ${baseYield.toFixed(2)}%（全戶 ${portfolioYield.toFixed(2)}% × ${factorPct}%）並同步至台灣銀行／LINE BANK 帳本嗎？`)) return;
+    await callManagedApi(
+      { action: 'managed_lock_rate', periodKey: nextSemiPeriodKey, lockedBasePct: +baseYield.toFixed(2), factorPct },
+      `已鎖定 ${label} 基準利率 ${baseYield.toFixed(2)}% 並更新台銀／LINE BANK 預約金額`
+    );
+  };
+
+  const handleUnlockRate = async () => {
+    await callManagedApi(
+      { action: 'managed_unlock_rate', factorPct },
+      '已解除利率鎖定，恢復隨全戶殖利率動態試算並更新銀行預約列'
     );
   };
 
@@ -415,12 +441,55 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
             <button
               onClick={handleSyncRateToSheet}
               disabled={busy}
-              className="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition"
-              style={{ background: 'var(--accent)', color: '#fff' }}
+              className="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition disabled:opacity-50"
+              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+              title="同步回寫咕投 N3/Q5/Y5，並自動更新台灣銀行（媽媽）與 LINE BANK（爸爸）2/1、5/1、11/1 預約分潤列"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-              回寫咕投 N3/Q5/Y5
+              同步咕投＋台銀/LB
             </button>
+          </div>
+        </div>
+
+        {/* Rate Lock & Bank Auto-Link Strip */}
+        <div
+          className="mt-3 pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex flex-wrap items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
+            <span>
+              銀行帳本自動連動：媽媽 → <b style={{ color: 'var(--text-primary)' }}>台灣銀行</b> · 爸爸 → <b style={{ color: 'var(--text-primary)' }}>LINE BANK</b>（每年 2/1、5/1、11/1 預約分潤）
+            </span>
+            {rateLock && (
+              <span
+                className="px-2 py-0.5 rounded-full text-[11px] font-bold num-mono"
+                style={{ background: 'var(--up-bg)', color: 'var(--up)' }}
+              >
+                🔒 已鎖定 {rateLock.periodKey.replace('-may1', '/05/01').replace('-nov1', '/11/01')} 基準 {rateLock.lockedBasePct}%（{rateLock.lockedAt}）
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {rateLock ? (
+              <button
+                onClick={handleUnlockRate}
+                disabled={busy}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition hover:opacity-90"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                解除鎖定（改回動態）
+              </button>
+            ) : (
+              <button
+                onClick={handleLockRate}
+                disabled={busy}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition hover:opacity-90"
+                style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-strong)', color: 'var(--accent)' }}
+                title="配息前按一下即可把當下基準利率鎖定下來，避免殖利率每日波動造成金額跳動"
+              >
+                🔒 鎖定下期 ({nextSemiPeriodKey.endsWith('may1') ? '5/1' : '11/1'}) 基準 {baseYield.toFixed(2)}%
+              </button>
+            )}
           </div>
         </div>
       </div>

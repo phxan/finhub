@@ -432,6 +432,9 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
     const isFuture = date > today;
     const numAmt = amount === '' ? null : Number(amount);
 
+    const isImmediate = Boolean(addForm.immediate) || (/交割/.test(title) && numAmt !== null);
+    const isScheduledFuture = isFuture && !isImmediate;
+
     const optimisticEntries = [
       ...entries,
       {
@@ -441,14 +444,15 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
         type,
         amount: numAmt,
         balance: ledger.currentBalance,
-        isFuture,
-        isScheduled: isFuture,
+        isFuture: isScheduledFuture,
+        isScheduled: isScheduledFuture,
+        isImmediate: isFuture && isImmediate,
         isPendingAmount: numAmt === null,
         status: addForm.status,
       },
     ].sort((a, b) => a.date.localeCompare(b.date));
 
-    setAddForm({ date: todayIso(), title: '', withdraw: '', deposit: '', status: 'normal' });
+    setAddForm({ date: todayIso(), title: '', withdraw: '', deposit: '', status: 'normal', immediate: false });
     setShowAddForm(false);
 
     callLedgerApi(
@@ -459,11 +463,14 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
           title,
           type,
           amount,
-          scheduled: isFuture,
+          scheduled: isScheduledFuture,
+          immediate: isImmediate,
           status: addForm.status,
         },
       },
-      `已依日期插入並寫回「${acc.name}」`,
+      isImmediate && isFuture
+        ? `已立即實扣並寫回「${acc.name}」（不採預約抵銷）`
+        : `已依日期插入並寫回「${acc.name}」`,
       { ...ledger, entries: optimisticEntries }
     );
   };
@@ -477,6 +484,11 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
     const date = rowToSave.date;
     const isFuture = date > today;
     const numAmt = amount === '' ? null : Number(amount);
+    const isImmediate =
+      Boolean(rowToSave.immediate) ||
+      (/交割/.test(title) && numAmt !== null) ||
+      (rowToSave.status === 'confirmed' && numAmt !== null && rowToSave.immediate !== false && /交割/.test(title));
+    const isScheduledFuture = isFuture && !isImmediate;
 
     // Close edit row immediately and show updated values optimistically!
     setEditingRow(null);
@@ -489,8 +501,9 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
               title,
               type,
               amount: numAmt,
-              isFuture,
-              isScheduled: isFuture,
+              isFuture: isScheduledFuture,
+              isScheduled: isScheduledFuture,
+              isImmediate: isFuture && isImmediate,
               isPendingAmount: numAmt === null,
               status: rowToSave.status,
             }
@@ -508,11 +521,14 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
           title,
           type,
           amount,
-          scheduled: isFuture,
+          scheduled: isScheduledFuture,
+          immediate: isImmediate,
           status: rowToSave.status,
         },
       },
-      `已更新並寫回「${acc.name}」`,
+      isImmediate && isFuture
+        ? `已改為立即實扣並寫回「${acc.name}」`
+        : `已更新並寫回「${acc.name}」`,
       { ...ledger, entries: optimisticEntries }
     );
   };
@@ -872,7 +888,10 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                     <input
                       type="text"
                       value={addForm.title}
-                      onChange={(e) => setAddForm({ ...addForm, title: e.target.value })}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setAddForm({ ...addForm, title: v, immediate: /交割/.test(v) ? true : addForm.immediate });
+                      }}
                       placeholder="信用卡費、交割、配息..."
                       className="w-full px-2 py-1.5 rounded-xl border"
                       style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
@@ -911,6 +930,15 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                     </div>
                   </div>
                 </div>
+                <label className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] cursor-pointer select-none" style={{ color: 'var(--text-secondary)' }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(addForm.immediate)}
+                    onChange={(e) => setAddForm({ ...addForm, immediate: e.target.checked })}
+                    className="rounded"
+                  />
+                  <span>立即實扣／入帳（不以預約公式抵銷，輸入「交割」時自動勾選，避免 T+2 虛增資產）</span>
+                </label>
               </form>
             )}
 
@@ -1164,7 +1192,16 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                         <td className="py-2 pr-2">
                           <div className="flex flex-wrap items-center gap-1">
                             <span className="font-medium">{row.title}</span>
-                            {row.isFuture && (
+                            {row.isImmediate && (
+                              <span
+                                className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded font-semibold"
+                                style={{ background: 'var(--down-bg)', color: 'var(--down)' }}
+                                title="此筆為未來日期但已直接計入結餘（不採預約抵銷）"
+                              >
+                                已實扣
+                              </span>
+                            )}
+                            {row.isFuture && !row.isImmediate && (
                               <span
                                 className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded font-semibold"
                                 style={{ background: 'var(--bg-elevated)', color: brand.accentLight }}
