@@ -432,10 +432,11 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
     const cutoff1m = daysAgoIso(31);
     const cutoff3m = daysAgoIso(92);
     return entries.filter((e) => {
-      if (filterMode === '7d' && !e.isFuture && e.date < cutoff7d) return false;
-      if (filterMode === '1m' && !e.isFuture && e.date < cutoff1m) return false;
-      if (filterMode === '3m' && !e.isFuture && e.date < cutoff3m) return false;
-      if (filterMode === 'future' && !e.isFuture) return false;
+      const isDateFuture = Boolean(e.date && e.date > todayIso());
+      if (filterMode === '7d' && !isDateFuture && e.date < cutoff7d) return false;
+      if (filterMode === '1m' && !isDateFuture && e.date < cutoff1m) return false;
+      if (filterMode === '3m' && !isDateFuture && e.date < cutoff3m) return false;
+      if (filterMode === 'future' && !isDateFuture) return false;
       if (filterMode === 'pending' && !e.isPendingAmount && e.status !== 'estimated') return false;
       if (q && !e.title.toLowerCase().includes(q) && !e.date.includes(q)) return false;
       return true;
