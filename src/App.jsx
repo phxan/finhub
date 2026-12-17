@@ -356,6 +356,85 @@ export default function App() {
     if (authToken) loadData(authToken, nextUrl, false);
   };
 
+  // Next 4 days (Today + next 3 days) all-account upcoming cashflow items for Smart Alerts Bell
+  const next4DaysCashflow = useMemo(() => {
+    if (!data) return { items: [], totalIn: 0, totalOut: 0 };
+    const now = new Date();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const toIso = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    const startIso = toIso(todayMid);
+    const endIso = toIso(new Date(todayMid.getTime() + 3 * 86400000));
+    const INTERNAL_RE = /^(中國信託|群益證券|國泰世華|LINE\s*BANK|Richart|永豐大戶|台北富邦|聯邦銀行|日盛銀行|台新銀行|台灣銀行|彰化銀行|中華郵局|口袋帳戶)$/i;
+
+    const items = [];
+    const seenWithdraws = [];
+    const seenDeposits = new Set();
+
+    (data.upcomingLedgerEvents || []).forEach((ev) => {
+      const iso = String(ev.date || '').slice(0, 10);
+      if (!iso || iso < startIso || iso > endIso || !(ev.amount > 0)) return;
+      const title = String(ev.title || '').trim();
+      if (INTERNAL_RE.test(title)) return;
+      const amt = Math.round(ev.amount);
+      items.push({
+        date: iso,
+        accountName: ev.accountName || '',
+        title,
+        type: ev.type === 'deposit' ? 'deposit' : 'withdraw',
+        amount: amt,
+      });
+      if (ev.type === 'deposit') {
+        seenDeposits.add(`${iso}:${amt}`);
+        const cm = title.match(/\b(00\d{2,4}[A-Z]?|\d{4})\b/);
+        if (cm) seenDeposits.add(`${iso}:code:${cm[1]}`);
+      } else {
+        seenWithdraws.push({ ms: new Date(`${iso}T00:00:00`).getTime(), amt, title: title.replace(/\s+/g, '') });
+      }
+    });
+
+    (data.dividendCalendar?.payEvents || []).forEach((ev) => {
+      const iso = String(ev.date || '').slice(0, 10);
+      if (!iso || iso < startIso || iso > endIso || !(ev.amount > 0)) return;
+      const amt = Math.round(ev.amount);
+      const code = String(ev.code || '').trim();
+      if (seenDeposits.has(`${iso}:${amt}`) || (code && seenDeposits.has(`${iso}:code:${code}`))) return;
+      items.push({
+        date: iso,
+        accountName: '配息入帳',
+        title: `${code} ${ev.name || ''}`.trim(),
+        type: 'deposit',
+        amount: amt,
+      });
+    });
+
+    (data.bills?.items || []).forEach((b) => {
+      const iso = String(b.payDate || b.dueDate || '').slice(0, 10);
+      if (!iso || iso < startIso || iso > endIso || !(b.amount > 0)) return;
+      const amt = Math.round(b.amount);
+      const bMs = new Date(`${iso}T00:00:00`).getTime();
+      const bTitle = String(b.title || '').replace(/\s+/g, '');
+      const dup = seenWithdraws.some(
+        (w) =>
+          Math.abs(w.ms - bMs) <= 7 * 86400000 &&
+          (w.amt === amt || (bTitle && w.title && (w.title.includes(bTitle) || bTitle.includes(w.title))))
+      );
+      if (dup) return;
+      items.push({
+        date: iso,
+        accountName: '帳單待繳',
+        title: b.title,
+        type: 'withdraw',
+        amount: amt,
+      });
+    });
+
+    items.sort((a, b) => a.date.localeCompare(b.date) || (a.type === 'withdraw' ? -1 : 1));
+    const totalIn = items.filter((i) => i.type === 'deposit').reduce((s, i) => s + i.amount, 0);
+    const totalOut = items.filter((i) => i.type === 'withdraw').reduce((s, i) => s + i.amount, 0);
+    return { items, totalIn, totalOut };
+  }, [data]);
+
   // Smart dynamic alerts
   const alerts = useMemo(() => {
     if (!data) return [];
@@ -828,12 +907,67 @@ export default function App() {
 
               {showAlerts && (
                 <div
-                  className="absolute right-0 mt-2 w-80 rounded-2xl p-3 border shadow-2xl z-50 space-y-2"
+                  className="absolute right-0 mt-2 w-96 max-w-[92vw] max-h-[80vh] overflow-y-auto rounded-2xl p-3 border shadow-2xl z-50 space-y-2"
                   style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)' }}
                 >
                   <div className="flex items-center justify-between px-1 pb-1 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
                     <span className="text-xs font-bold">智慧監控提醒 ({alerts.length})</span>
                     <button onClick={() => setShowAlerts(false)} className="text-xs" style={{ color: 'var(--text-muted)' }}>關閉</button>
+                  </div>
+
+                  {/* Next 4 Days (Today + 3 Days) All-Account Cashflow Summary */}
+                  <div
+                    className="rounded-xl p-2.5 border space-y-1.5"
+                    style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold" style={{ color: 'var(--accent)' }}>
+                        📅 今起 4 日全帳戶待收付 ({next4DaysCashflow.items.length} 筆)
+                      </span>
+                      <button
+                        onClick={() => {
+                          setActiveTab('cashflow');
+                          setShowAlerts(false);
+                        }}
+                        className="text-[10px] font-semibold hover:underline"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        看 30 日預報 →
+                      </button>
+                    </div>
+                    {next4DaysCashflow.items.length === 0 ? (
+                      <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        今起 4 日內無待收付項目
+                      </div>
+                    ) : (
+                      <>
+                        <div className="text-[11px] num-mono flex items-center gap-3" style={{ color: 'var(--text-secondary)' }}>
+                          <span>入帳 <b style={{ color: 'var(--up)' }}>+{fmtMoney(next4DaysCashflow.totalIn, { unit: 'full', privacy })}</b></span>
+                          <span>支出 <b style={{ color: 'var(--down)' }}>-{fmtMoney(next4DaysCashflow.totalOut, { unit: 'full', privacy })}</b></span>
+                        </div>
+                        <div className="space-y-1 pt-1 border-t max-h-40 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+                          {next4DaysCashflow.items.map((it, idx) => (
+                            <div key={idx} className="flex items-center justify-between gap-2 text-[11px]">
+                              <div className="min-w-0 truncate">
+                                <span className="num-mono font-semibold mr-1.5" style={{ color: 'var(--text-muted)' }}>
+                                  {it.date.slice(5)}
+                                </span>
+                                <span className="mr-1 px-1 py-0.5 rounded text-[10px]" style={{ background: 'var(--bg-sidebar)', color: 'var(--text-secondary)' }}>
+                                  {it.accountName}
+                                </span>
+                                <span style={{ color: 'var(--text-primary)' }}>{it.title}</span>
+                              </div>
+                              <span
+                                className="num-mono font-bold shrink-0"
+                                style={{ color: it.type === 'deposit' ? 'var(--up)' : 'var(--down)' }}
+                              >
+                                {it.type === 'deposit' ? '+' : '-'}{fmtMoney(it.amount, { unit: 'full', privacy })}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </div>
                   {alerts.map((a) => (
                     <button
