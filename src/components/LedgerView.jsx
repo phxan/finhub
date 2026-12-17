@@ -192,7 +192,75 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
     withdraw: '',
     deposit: '',
     status: 'normal',
+    immediate: false,
   });
+
+  // Inline insert between any two dates by clicking the divider line
+  const [inlineInsert, setInlineInsert] = useState(null);
+
+  const pickDateBetween = (d1, d2) => {
+    const today = todayIso();
+    if (!d1) return d2 || today;
+    if (!d2 || d1 === d2) return d1;
+    if (today >= d1 && today <= d2) return today;
+    const ms1 = new Date(`${d1}T00:00:00`).getTime();
+    const ms2 = new Date(`${d2}T00:00:00`).getTime();
+    if (isNaN(ms1) || isNaN(ms2)) return d1;
+    const mid = new Date(Math.floor((ms1 + ms2) / 2));
+    const y = mid.getFullYear();
+    const m = String(mid.getMonth() + 1).padStart(2, '0');
+    const day = String(mid.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const handleInlineInsertSave = () => {
+    if (!inlineInsert || !inlineInsert.title.trim()) return;
+    const { type, amount } = resolveAmountAndType(inlineInsert.withdraw, inlineInsert.deposit, 'withdraw');
+    const date = inlineInsert.date;
+    const title = inlineInsert.title.trim();
+    const isFuture = date > todayIso();
+    const numAmt = amount === '' ? null : Number(amount);
+    const isImmediate = Boolean(inlineInsert.immediate);
+    const isScheduledFuture = isFuture && !isImmediate;
+
+    const optimisticEntries = [
+      ...entries,
+      {
+        rowIndex: -Date.now(),
+        date,
+        title,
+        type,
+        amount: numAmt,
+        balance: ledger.currentBalance,
+        isFuture: isScheduledFuture,
+        isScheduled: isScheduledFuture,
+        isImmediate: isFuture && isImmediate,
+        isPendingAmount: numAmt === null,
+        status: inlineInsert.status || 'normal',
+      },
+    ].sort((a, b) => a.date.localeCompare(b.date));
+
+    setInlineInsert(null);
+
+    callLedgerApi(
+      {
+        action: 'ledger_add',
+        entry: {
+          date,
+          title,
+          type,
+          amount,
+          scheduled: isScheduledFuture,
+          immediate: isImmediate,
+          status: inlineInsert.status || 'normal',
+        },
+      },
+      isImmediate && isFuture
+        ? `已立即實扣並寫回「${acc.name}」`
+        : `已插入「${date} ${title}」並寫回「${acc.name}」`,
+      { ...ledger, entries: optimisticEntries }
+    );
+  };
 
   // Inline editing existing row (2-column withdraw / deposit)
   const [editingRow, setEditingRow] = useState(null);
@@ -484,10 +552,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
     const date = rowToSave.date;
     const isFuture = date > today;
     const numAmt = amount === '' ? null : Number(amount);
-    const isImmediate =
-      Boolean(rowToSave.immediate) ||
-      (/交割/.test(title) && numAmt !== null) ||
-      (rowToSave.status === 'confirmed' && numAmt !== null && rowToSave.immediate !== false && /交割/.test(title));
+    const isImmediate = Boolean(rowToSave.immediate);
     const isScheduledFuture = isFuture && !isImmediate;
 
     // Close edit row immediately and show updated values optimistically!
@@ -1021,7 +1086,14 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                               <input
                                 type="text"
                                 value={editingRow.title}
-                                onChange={(e) => setEditingRow({ ...editingRow, title: e.target.value })}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setEditingRow({
+                                    ...editingRow,
+                                    title: v,
+                                    immediate: /交割/.test(v) ? true : editingRow.immediate,
+                                  });
+                                }}
                                 className="px-1.5 py-1 rounded-lg border text-xs w-full min-w-[100px]"
                                 style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
                               />
@@ -1035,6 +1107,21 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                 <option value="estimated">初估</option>
                                 <option value="confirmed">實際</option>
                               </select>
+                              {editingRow.date > todayStr && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingRow({ ...editingRow, immediate: !editingRow.immediate })}
+                                  className="px-1.5 py-1 rounded-lg border text-[10px] font-bold shrink-0 transition"
+                                  style={{
+                                    background: editingRow.immediate ? 'var(--down-bg)' : 'var(--bg-sidebar)',
+                                    borderColor: editingRow.immediate ? 'var(--down)' : 'var(--border-subtle)',
+                                    color: editingRow.immediate ? 'var(--down)' : 'var(--text-secondary)',
+                                  }}
+                                  title="切換：實扣（立即加減結餘，不寫預約公式）vs 預約（到期日才加減結餘）"
+                                >
+                                  {editingRow.immediate ? '⚡ 實扣' : '🕒 預約'}
+                                </button>
+                              )}
                             </div>
                           </td>
                           <td className="py-2 pr-1">
@@ -1281,6 +1368,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                   deposit: row.type === 'deposit' && row.amount !== null ? String(row.amount) : '',
                                   origType: row.type,
                                   status: row.status || 'normal',
+                                  immediate: Boolean(row.isImmediate) || (/交割/.test(row.title) && !row.isFuture),
                                 })
                               }
                               className="p-1 rounded-lg hover:opacity-80"
@@ -1300,6 +1388,150 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                           </div>
                         </td>
                       </tr>
+                      {/* Interactive Divider Gap: hover & click between any two rows to insert inline with smart date */}
+                      {(() => {
+                        const nextRow = filteredEntries[idx + 1];
+                        const suggestedDate = pickDateBetween(row.date, nextRow?.date);
+                        const isInsertHere = inlineInsert && inlineInsert.afterIdx === idx;
+                        if (isInsertHere) {
+                          return (
+                            <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-strong)' }}>
+                              <td className="py-2 pl-2 pr-1">
+                                <input
+                                  type="date"
+                                  value={inlineInsert.date}
+                                  onChange={(e) => setInlineInsert({ ...inlineInsert, date: e.target.value })}
+                                  className="px-1.5 py-1 rounded-lg border num-mono text-[11px] w-full"
+                                  style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                                />
+                              </td>
+                              <td className="py-2 pr-1">
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="text"
+                                    value={inlineInsert.title}
+                                    onChange={(e) => {
+                                      const v = e.target.value;
+                                      setInlineInsert({
+                                        ...inlineInsert,
+                                        title: v,
+                                        immediate: /交割/.test(v) ? true : inlineInsert.immediate,
+                                      });
+                                    }}
+                                    placeholder="插入科目（如交割、轉帳）..."
+                                    autoFocus
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') handleInlineInsertSave();
+                                      if (e.key === 'Escape') setInlineInsert(null);
+                                    }}
+                                    className="px-1.5 py-1 rounded-lg border text-xs w-full min-w-[110px]"
+                                    style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                                  />
+                                  {inlineInsert.date > todayStr && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setInlineInsert({ ...inlineInsert, immediate: !inlineInsert.immediate })}
+                                      className="px-1.5 py-1 rounded-lg border text-[10px] font-bold shrink-0 transition"
+                                      style={{
+                                        background: inlineInsert.immediate ? 'var(--down-bg)' : 'var(--bg-sidebar)',
+                                        borderColor: inlineInsert.immediate ? 'var(--down)' : 'var(--border-subtle)',
+                                        color: inlineInsert.immediate ? 'var(--down)' : 'var(--text-secondary)',
+                                      }}
+                                      title="切換：實扣（立即加減結餘）vs 預約（到期日才加減結餘）"
+                                    >
+                                      {inlineInsert.immediate ? '⚡ 實扣' : '🕒 預約'}
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-2 pr-1">
+                                <input
+                                  type="number"
+                                  value={inlineInsert.withdraw}
+                                  onChange={(e) =>
+                                    setInlineInsert({
+                                      ...inlineInsert,
+                                      withdraw: e.target.value,
+                                      deposit: e.target.value ? '' : inlineInsert.deposit,
+                                    })
+                                  }
+                                  placeholder="提款"
+                                  onKeyDown={(e) => { if (e.key === 'Enter') handleInlineInsertSave(); }}
+                                  className="px-1.5 py-1 rounded-lg border num-mono text-xs w-20 text-right"
+                                  style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                                />
+                              </td>
+                              <td className="py-2 pr-1">
+                                <input
+                                  type="number"
+                                  value={inlineInsert.deposit}
+                                  onChange={(e) =>
+                                    setInlineInsert({
+                                      ...inlineInsert,
+                                      deposit: e.target.value,
+                                      withdraw: e.target.value ? '' : inlineInsert.withdraw,
+                                    })
+                                  }
+                                  placeholder="存款"
+                                  onKeyDown={(e) => { if (e.key === 'Enter') handleInlineInsertSave(); }}
+                                  className="px-1.5 py-1 rounded-lg border num-mono text-xs w-20 text-right"
+                                  style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                                />
+                              </td>
+                              <td className="py-2 text-right num-mono text-[10px]" style={{ color: 'var(--accent)' }}>插入中</td>
+                              <td className="py-2 text-right">
+                                <div className="flex items-center justify-end gap-1">
+                                  <button
+                                    onClick={handleInlineInsertSave}
+                                    className="p-1 rounded-lg"
+                                    style={{ background: brand.primary, color: '#fff' }}
+                                    title="儲存插入"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    onClick={() => setInlineInsert(null)}
+                                    className="p-1 rounded-lg"
+                                    style={{ background: 'var(--bg-sidebar)', color: 'var(--text-muted)' }}
+                                    title="取消"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        }
+                        return (
+                          <tr
+                            className="group/gap cursor-pointer"
+                            onClick={() => {
+                              setEditingRow(null);
+                              setInlineInsert({
+                                afterIdx: idx,
+                                date: suggestedDate,
+                                title: '',
+                                withdraw: '',
+                                deposit: '',
+                                status: 'normal',
+                                immediate: false,
+                              });
+                            }}
+                            title={`點擊在此插入帳務（預設日期 ${suggestedDate}）`}
+                          >
+                            <td colSpan={6} className="p-0 h-[5px] relative">
+                              <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] opacity-0 group-hover/gap:opacity-100 transition-opacity flex items-center justify-center" style={{ background: 'var(--accent)' }}>
+                                <span
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md num-mono leading-none"
+                                  style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                                >
+                                  ＋ 在此插入 ({suggestedDate})
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })()}
                       </React.Fragment>
                     );
                   })}
