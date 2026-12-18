@@ -710,6 +710,18 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
     }
   };
 
+  const handleSyncCapitalTrades = async () => {
+    const res = await callLedgerApi({ action: 'ledger_sync_capital_trades' }, '已掃描群益成交信');
+    if (res) {
+      showNotice(
+        'ok',
+        res.generatedCount > 0
+          ? `已從 Gmail 自動匯入 ${res.generatedCount} 筆群益「證券交割」（已直接實扣）！`
+          : '近 7 天群益成交信皆已匯入，無新增交割款'
+      );
+    }
+  };
+
   const handleRepairFormulas = async () => {
     await callLedgerApi({ action: 'ledger_repair' }, `已全表修復「${acc.name}」E 欄結餘公式！`);
   };
@@ -1676,6 +1688,17 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                   <Download className="w-3.5 h-3.5" />
                   匯入配息
                 </button>
+                {activeAccountId === 'capital' && (
+                  <button
+                    onClick={handleSyncCapitalTrades}
+                    className="px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition col-span-2"
+                    style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-strong)', color: 'var(--accent)' }}
+                    title="自動讀取近 7 天 Gmail「群益金鼎證券客戶交易資料明細表」，依交割日直接寫入證券交割實扣金額"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    從 Gmail 自動抓群益成交交割款
+                  </button>
+                )}
                 {acc.mode !== 'split' ? (
                   <button
                     onClick={handleGenerateNext}
