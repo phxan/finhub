@@ -190,6 +190,7 @@ function normalizePayload(raw) {
     tisa: raw.tisa || null,
     pledge: raw.pledge || null,
     bills: raw.bills || null,
+    cardGoal: raw.cardGoal || null,
     upcomingLedgerEvents: raw.upcomingLedgerEvents || [],
     events: raw.events || [],
     history: raw.history || [],
@@ -1058,8 +1059,13 @@ export default function App() {
               data={data}
               unit={unit}
               privacy={privacy}
+              apiUrl={apiUrl}
+              authToken={authToken}
               syncing={syncing}
               onRefresh={() => loadData(authToken, apiUrl, false)}
+              onCardGoalUpdated={(nextCardGoal) =>
+                setData((prev) => (prev ? { ...prev, cardGoal: nextCardGoal } : prev))
+              }
             />
           )}
           {activeTab === 'managed' && (

@@ -14,6 +14,7 @@ import {
   CalendarClock,
 } from 'lucide-react';
 import { fmtMoney } from '../utils/format';
+import CardGoalPanel from './CardGoalPanel';
 
 const CAT_COLORS = {
   信用卡: { bg: 'rgba(59, 130, 246, 0.16)', fg: '#60a5fa' },
@@ -24,12 +25,67 @@ const CAT_COLORS = {
   分潤: { bg: 'rgba(212, 175, 106, 0.18)', fg: '#d4af6a' },
 };
 
-export default function BillsView({ data, unit, privacy, syncing, onRefresh }) {
+export default function BillsView({
+  data,
+  unit,
+  privacy,
+  apiUrl,
+  authToken,
+  syncing,
+  onRefresh,
+  onCardGoalUpdated,
+}) {
   const bills = data?.bills;
+  const [subTab, setSubTab] = useState('bills'); // 'bills' | 'cardGoal'
   const [scope, setScope] = useState('upcoming'); // 'upcoming' | 'manual' | 'check' | 'billed' | 'all'
   const [catFilter, setCatFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [expandedRow, setExpandedRow] = useState(null);
+
+  const subTabBar = (
+    <div className="inline-flex p-1 rounded-xl border" style={{ background: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}>
+      <button
+        onClick={() => setSubTab('bills')}
+        className="px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition"
+        style={{
+          background: subTab === 'bills' ? 'var(--accent)' : 'transparent',
+          color: subTab === 'bills' ? 'var(--accent-fg)' : 'var(--text-secondary)',
+        }}
+      >
+        <Receipt size={14} />
+        待繳帳單總覽
+      </button>
+      <button
+        onClick={() => setSubTab('cardGoal')}
+        className="px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition"
+        style={{
+          background: subTab === 'cardGoal' ? 'var(--accent)' : 'transparent',
+          color: subTab === 'cardGoal' ? 'var(--accent-fg)' : 'var(--text-secondary)',
+        }}
+      >
+        <CreditCard size={14} />
+        LINE Pay 鼎極卡 36萬 & 分期
+      </button>
+    </div>
+  );
+
+  if (subTab === 'cardGoal') {
+    return (
+      <div className="space-y-4">
+        {subTabBar}
+        <CardGoalPanel
+          data={data}
+          unit={unit}
+          privacy={privacy}
+          apiUrl={apiUrl}
+          authToken={authToken}
+          syncing={syncing}
+          onRefresh={onRefresh}
+          onCardGoalUpdated={onCardGoalUpdated}
+        />
+      </div>
+    );
+  }
 
   if (!bills) {
     return (
@@ -115,6 +171,7 @@ export default function BillsView({ data, unit, privacy, syncing, onRefresh }) {
 
   return (
     <div className="space-y-4">
+      {subTabBar}
       {/* Top 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div
