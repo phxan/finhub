@@ -43,6 +43,8 @@ export default function CardGoalPanel({
   onCardGoalUpdated,
 }) {
   const cardGoal = data?.cardGoal;
+  const [includeExpected, setIncludeExpected] = useState(false); // 預設不計入明年預期大額(6萬)，方便評估提早達標！
+  const [targetFinishYm, setTargetFinishYm] = useState('2027-08'); // 可選提早達標月份 (2027-05 ~ 2027-08)
   const [editingMonth, setEditingMonth] = useState(null); // { rowIndex, ym, billedAmount, expectedLarge, note }
   const [instModal, setInstModal] = useState(null); // null | { mode: 'add'|'edit', inst }
   const [busy, setBusy] = useState(false);
@@ -122,31 +124,39 @@ export default function CardGoalPanel({
       }
     });
 
+    const activeExpected = includeExpected ? expectedLargeSum : 0;
     const totalCommitted = settledSum + unbilledAndFutureSum;
-    const totalWithExpected = totalCommitted + expectedLargeSum;
+    const totalEffective = totalCommitted + activeExpected;
     const gapRaw = Math.max(0, target - totalCommitted);
-    const gapAfterExpected = Math.max(0, target - totalWithExpected);
-    const avgPerRemainingMonth = remainingOpenMonths > 0 ? Math.ceil(gapAfterExpected / remainingOpenMonths) : 0;
+    const gapEffective = Math.max(0, target - totalEffective);
+
+    // 計算距離使用者選定的「目標達標月份」還有幾期尚未結帳
+    const monthsUntilTarget = activeMonths.filter((m) => m.ym > lastSettledYm && m.ym <= targetFinishYm).length;
+    const divisor = Math.max(1, monthsUntilTarget || remainingOpenMonths);
+    const avgPerTargetMonth = Math.ceil(gapEffective / divisor);
 
     return {
       settledSum,
       unbilledAndFutureSum,
       expectedLargeSum,
+      activeExpected,
       totalCommitted,
-      totalWithExpected,
+      totalEffective,
       committedPct: Math.min(100, (totalCommitted / target) * 100),
+      effectivePct: Math.min(100, (totalEffective / target) * 100),
       settledPct: Math.min(100, (settledSum / target) * 100),
       futurePct: Math.min(100 - Math.min(100, (settledSum / target) * 100), (unbilledAndFutureSum / target) * 100),
       expectedPct: Math.min(
         100 - Math.min(100, (totalCommitted / target) * 100),
-        (expectedLargeSum / target) * 100
+        (activeExpected / target) * 100
       ),
       gapRaw,
-      gapAfterExpected,
+      gapEffective,
       remainingOpenMonths,
-      avgPerRemainingMonth,
+      monthsUntilTarget: divisor,
+      avgPerTargetMonth,
     };
-  }, [activeMonths, lastSettledYm, target]);
+  }, [activeMonths, lastSettledYm, target, includeExpected, targetFinishYm]);
 
   const handleSaveMonthEdit = async () => {
     if (!editingMonth) return;
@@ -236,7 +246,26 @@ export default function CardGoalPanel({
               結帳週期：每月 18 日結帳（目前已出帳至 <b className="num-mono">{lastSettledYm}</b>，本期未出帳 <b className="num-mono">{activeUnbilledYm}</b>）
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {progress.expectedLargeSum > 0 && (
+              <label
+                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer select-none"
+                style={{
+                  background: includeExpected ? 'rgba(168, 85, 247, 0.16)' : 'var(--bg-elevated)',
+                  borderColor: includeExpected ? 'rgba(192, 132, 252, 0.55)' : 'var(--border-subtle)',
+                  color: includeExpected ? '#d8b4fe' : 'var(--text-secondary)',
+                }}
+                title="預設不計入明年預期大額保費，方便評估是否能靠一般消費與分期提早達標"
+              >
+                <input
+                  type="checkbox"
+                  checked={includeExpected}
+                  onChange={(e) => setIncludeExpected(e.target.checked)}
+                  className="rounded"
+                />
+                <span>計入預期大額 ({fmtMoney(progress.expectedLargeSum, { unit: 'wan', privacy })})</span>
+              </label>
+            )}
             {cardGoal.sheetUrl && (
               <a
                 href={cardGoal.sheetUrl}
@@ -265,14 +294,16 @@ export default function CardGoalPanel({
               style={{ width: `${progress.futurePct}%`, background: '#38bdf8' }}
               title={`本期未出帳＋未來已知分期：${fmtMoney(progress.unbilledAndFutureSum, { unit: 'full', privacy })}`}
             />
-            <div
-              className="h-full transition-all"
-              style={{
-                width: `${progress.expectedPct}%`,
-                background: 'repeating-linear-gradient(45deg, rgba(168,85,247,0.55), rgba(168,85,247,0.55) 6px, rgba(168,85,247,0.22) 6px, rgba(168,85,247,0.22) 12px)',
-              }}
-              title={`預期大額（如保費）：${fmtMoney(progress.expectedLargeSum, { unit: 'full', privacy })}`}
-            />
+            {includeExpected && progress.expectedPct > 0 && (
+              <div
+                className="h-full transition-all"
+                style={{
+                  width: `${progress.expectedPct}%`,
+                  background: 'repeating-linear-gradient(45deg, rgba(168,85,247,0.55), rgba(168,85,247,0.55) 6px, rgba(168,85,247,0.22) 6px, rgba(168,85,247,0.22) 12px)',
+                }}
+                title={`預期大額（如保費）：${fmtMoney(progress.expectedLargeSum, { unit: 'full', privacy })}`}
+              />
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] num-mono">
             <div className="flex flex-wrap items-center gap-3" style={{ color: 'var(--text-secondary)' }}>
@@ -284,44 +315,62 @@ export default function CardGoalPanel({
                 <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: '#38bdf8' }} />
                 未出帳＋分期 <b>{fmtMoney(progress.unbilledAndFutureSum, { unit: 'full', privacy })}</b>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: '#a855f7' }} />
-                預期大額 <b>{fmtMoney(progress.expectedLargeSum, { unit: 'full', privacy })}</b>
-              </span>
+              {includeExpected && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: '#a855f7' }} />
+                  預期大額 <b>{fmtMoney(progress.expectedLargeSum, { unit: 'full', privacy })}</b>
+                </span>
+              )}
             </div>
             <span style={{ color: 'var(--text-muted)' }}>目標 {fmtMoney(target, { unit: 'full', privacy })}</span>
           </div>
         </div>
 
-        {/* 4 Summary KPI Pills */}
+        {/* 4 Summary KPI Pills + Early Achievement Target Selector */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
-            <div style={{ color: 'var(--text-muted)' }}>目前帳上累計（含分期）</div>
+            <div style={{ color: 'var(--text-muted)' }}>目前帳上累計（不含預期大額）</div>
             <div className="text-lg font-extrabold num-mono mt-0.5" style={{ color: '#d4af6a' }}>
               {fmtMoney(progress.totalCommitted, { unit: 'full', privacy })}
             </div>
             <div className="text-[11px] num-mono" style={{ color: 'var(--text-secondary)' }}>
-              距 36 萬尚差 {fmtMoney(progress.gapRaw, { unit: 'full', privacy })}
+              已達成 {progress.committedPct.toFixed(2)}%
             </div>
           </div>
 
           <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
-            <div style={{ color: 'var(--text-muted)' }}>加計預期大額後總計</div>
+            <div style={{ color: 'var(--text-muted)' }}>
+              {includeExpected ? '計入預期大額後剩餘缺口' : '純消費剩餘缺口（不計 6 萬）'}
+            </div>
+            <div className="text-lg font-extrabold num-mono mt-0.5" style={{ color: progress.gapEffective === 0 ? 'var(--up)' : 'var(--warn)' }}>
+              {fmtMoney(progress.gapEffective, { unit: 'full', privacy })}
+            </div>
+            <div className="text-[11px] num-mono" style={{ color: 'var(--text-secondary)' }}>
+              {includeExpected ? `已扣預期大額 ${fmtMoney(progress.expectedLargeSum, { unit: 'wan', privacy })}` : '不依賴明年 8 月保費'}
+            </div>
+          </div>
+
+          <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
+            <div className="flex items-center justify-between gap-1">
+              <span style={{ color: 'var(--text-muted)' }}>提早達標試算</span>
+              <select
+                value={targetFinishYm}
+                onChange={(e) => setTargetFinishYm(e.target.value)}
+                className="text-[10px] font-bold px-1.5 py-0.5 rounded border num-mono"
+                style={{ borderColor: 'var(--border-strong)' }}
+              >
+                <option value="2027-05">27/05 (早3月)</option>
+                <option value="2027-06">27/06 (早2月)</option>
+                <option value="2027-07">27/07 (早1月)</option>
+                <option value="2027-08">27/08 (準時)</option>
+              </select>
+            </div>
             <div className="text-lg font-extrabold num-mono mt-0.5" style={{ color: '#38bdf8' }}>
-              {fmtMoney(progress.totalWithExpected, { unit: 'full', privacy })}
+              {fmtMoney(progress.avgPerTargetMonth, { unit: 'full', privacy })}
+              <span className="text-xs font-medium">/月</span>
             </div>
             <div className="text-[11px] num-mono" style={{ color: 'var(--text-secondary)' }}>
-              預計達成率 {((progress.totalWithExpected / target) * 100).toFixed(1)}%
-            </div>
-          </div>
-
-          <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
-            <div style={{ color: 'var(--text-muted)' }}>剩餘需自然消費缺口</div>
-            <div className="text-lg font-extrabold num-mono mt-0.5" style={{ color: progress.gapAfterExpected === 0 ? 'var(--up)' : 'var(--warn)' }}>
-              {fmtMoney(progress.gapAfterExpected, { unit: 'full', privacy })}
-            </div>
-            <div className="text-[11px] num-mono" style={{ color: 'var(--text-secondary)' }}>
-              剩 {progress.remainingOpenMonths} 期・月均只要 {fmtMoney(progress.avgPerRemainingMonth, { unit: 'full', privacy })}
+              至 {targetFinishYm.slice(2)} 共 {progress.monthsUntilTarget} 期・每期需再新增刷卡
             </div>
           </div>
 
