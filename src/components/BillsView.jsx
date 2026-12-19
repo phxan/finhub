@@ -42,6 +42,8 @@ export default function BillsView({
   const [search, setSearch] = useState('');
   const [expandedRow, setExpandedRow] = useState(null);
 
+  const items = bills?.items || [];
+
   const subTabBar = (
     <div className="inline-flex p-1 rounded-xl border" style={{ background: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}>
       <button
@@ -68,49 +70,6 @@ export default function BillsView({
       </button>
     </div>
   );
-
-  if (subTab === 'cardGoal') {
-    return (
-      <div className="space-y-4">
-        {subTabBar}
-        <CardGoalPanel
-          data={data}
-          unit={unit}
-          privacy={privacy}
-          apiUrl={apiUrl}
-          authToken={authToken}
-          syncing={syncing}
-          onRefresh={onRefresh}
-          onCardGoalUpdated={onCardGoalUpdated}
-        />
-      </div>
-    );
-  }
-
-  if (!bills) {
-    return (
-      <div className="fin-card p-8 text-center max-w-xl mx-auto mt-8 rounded-2xl">
-        <Receipt size={36} className="mx-auto mb-3" style={{ color: 'var(--accent)' }} />
-        <h3 className="text-lg font-bold mb-2">帳單待繳模組載入中</h3>
-        <p className="text-sm mb-5" style={{ color: 'var(--text-secondary)' }}>
-          請點擊下方按鈕重新同步雲端資料，即可載入「財務總控台（新）」的待繳帳單與出帳提醒。
-        </p>
-        {onRefresh && (
-          <button
-            onClick={onRefresh}
-            disabled={syncing}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold"
-            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
-          >
-            <RefreshCw size={15} className={syncing ? 'animate-spin' : ''} />
-            {syncing ? '同步中...' : '立即同步帳單'}
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  const items = bills.items || [];
 
   const stats = useMemo(() => {
     const overdue = items.filter((b) => b.daysLeft < 0);
@@ -168,6 +127,50 @@ export default function BillsView({
   const urgentHighlights = useMemo(() => {
     return items.filter((b) => (!b.isAutoDebit && b.daysLeft <= 14) || b.shouldCheckBill);
   }, [items]);
+
+  if (subTab === 'cardGoal') {
+    return (
+      <div className="space-y-4">
+        {subTabBar}
+        <CardGoalPanel
+          data={data}
+          unit={unit}
+          privacy={privacy}
+          apiUrl={apiUrl}
+          authToken={authToken}
+          syncing={syncing}
+          onRefresh={onRefresh}
+          onCardGoalUpdated={onCardGoalUpdated}
+        />
+      </div>
+    );
+  }
+
+  if (!bills) {
+    return (
+      <div className="space-y-4">
+        {subTabBar}
+        <div className="fin-card p-8 text-center max-w-xl mx-auto mt-8 rounded-2xl">
+          <Receipt size={36} className="mx-auto mb-3" style={{ color: 'var(--accent)' }} />
+          <h3 className="text-lg font-bold mb-2">帳單待繳模組載入中</h3>
+          <p className="text-sm mb-5" style={{ color: 'var(--text-secondary)' }}>
+            請點擊下方按鈕重新同步雲端資料，即可載入「財務總控台（新）」的待繳帳單與出帳提醒。
+          </p>
+          {onRefresh && (
+            <button
+              onClick={onRefresh}
+              disabled={syncing}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold"
+              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            >
+              <RefreshCw size={15} className={syncing ? 'animate-spin' : ''} />
+              {syncing ? '同步中...' : '立即同步帳單'}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

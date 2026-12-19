@@ -72,40 +72,17 @@ export default function CardGoalPanel({
     }
   };
 
-  if (!cardGoal) {
-    return (
-      <div className="fin-card rounded-2xl p-8 text-center max-w-xl mx-auto mt-6">
-        <CreditCard size={34} className="mx-auto mb-3" style={{ color: 'var(--accent)' }} />
-        <h3 className="text-base font-bold mb-2">鼎極卡 36 萬進度模組載入中</h3>
-        <p className="text-xs mb-4" style={{ color: 'var(--text-secondary)' }}>
-          請點擊重新同步以載入「信用卡使用整理」的 36 萬進度與分期甘特圖。
-        </p>
-        {onRefresh && (
-          <button
-            onClick={onRefresh}
-            disabled={syncing}
-            className="px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
-            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
-          >
-            <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
-            立即同步
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  const target = cardGoal.target || 360000;
-  const lastSettledYm = cardGoal.lastSettledYm || '2027-01';
-  const activeUnbilledYm = cardGoal.activeUnbilledYm || '2027-02';
-  const installments = cardGoal.installments || [];
+  const target = cardGoal?.target || 360000;
+  const lastSettledYm = cardGoal?.lastSettledYm || '2027-01';
+  const activeUnbilledYm = cardGoal?.activeUnbilledYm || '2027-02';
+  const installments = cardGoal?.installments || [];
 
   // Active 12-month window (rows with targetSpend > 0 or ym >= 2026-09)
   const activeMonths = useMemo(() => {
-    const all = cardGoal.months || [];
+    const all = cardGoal?.months || [];
     const filtered = all.filter((m) => m.ym >= '2026-09');
     return filtered.length > 0 ? filtered : all;
-  }, [cardGoal.months]);
+  }, [cardGoal]);
 
   // Compute installment matrix by month
   const ganttMonths = useMemo(() => {
@@ -207,6 +184,29 @@ export default function CardGoalPanel({
       `已刪除分期「${inst.name}」並同步更新未來月份`
     );
   };
+
+  if (!cardGoal) {
+    return (
+      <div className="fin-card rounded-2xl p-8 text-center max-w-xl mx-auto mt-6">
+        <CreditCard size={34} className="mx-auto mb-3" style={{ color: 'var(--accent)' }} />
+        <h3 className="text-base font-bold mb-2">鼎極卡 36 萬進度模組載入中</h3>
+        <p className="text-xs mb-4" style={{ color: 'var(--text-secondary)' }}>
+          請點擊重新同步以載入「信用卡使用整理」的 36 萬進度與分期甘特圖。
+        </p>
+        {onRefresh && (
+          <button
+            onClick={onRefresh}
+            disabled={syncing}
+            className="px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+          >
+            <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
+            立即同步
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
