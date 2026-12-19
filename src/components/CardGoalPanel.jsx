@@ -130,10 +130,28 @@ export default function CardGoalPanel({
     const gapRaw = Math.max(0, target - totalCommitted);
     const gapEffective = Math.max(0, target - totalEffective);
 
-    // 計算距離使用者選定的「目標達標月份」還有幾期尚未結帳
-    const monthsUntilTarget = activeMonths.filter((m) => m.ym > lastSettledYm && m.ym <= targetFinishYm).length;
+    // 計算距離使用者選定的「目標達標月份（含該月帳單）」：嚴格只計入 <= targetFinishYm 的已出帳、分期與預期大額，排除 targetFinishYm 之後才入帳的分期！
+    let committedUpToTarget = 0;
+    let expectedUpToTarget = 0;
+    let excludedFutureInst = 0;
+    let monthsUntilTarget = 0;
+
+    activeMonths.forEach((m) => {
+      if (m.ym <= targetFinishYm) {
+        committedUpToTarget += m.billedAmount || 0;
+        if (m.ym > lastSettledYm) {
+          monthsUntilTarget += 1;
+          expectedUpToTarget += m.expectedLarge || 0;
+        }
+      } else {
+        excludedFutureInst += m.billedAmount || 0;
+      }
+    });
+
+    const effectiveUpToTarget = committedUpToTarget + (includeExpected ? expectedUpToTarget : 0);
+    const gapForTarget = Math.max(0, target - effectiveUpToTarget);
     const divisor = Math.max(1, monthsUntilTarget || remainingOpenMonths);
-    const avgPerTargetMonth = Math.ceil(gapEffective / divisor);
+    const avgPerTargetMonth = Math.ceil(gapForTarget / divisor);
 
     return {
       settledSum,
@@ -152,6 +170,8 @@ export default function CardGoalPanel({
       ),
       gapRaw,
       gapEffective,
+      gapForTarget,
+      excludedFutureInst,
       remainingOpenMonths,
       monthsUntilTarget: divisor,
       avgPerTargetMonth,
@@ -359,10 +379,11 @@ export default function CardGoalPanel({
                 className="text-[10px] font-bold px-1.5 py-0.5 rounded border num-mono"
                 style={{ borderColor: 'var(--border-strong)' }}
               >
-                <option value="2027-05">27/05 (早3月)</option>
-                <option value="2027-06">27/06 (早2月)</option>
-                <option value="2027-07">27/07 (早1月)</option>
-                <option value="2027-08">27/08 (準時)</option>
+                <option value="2027-04">含27/04 (早4月)</option>
+                <option value="2027-05">含27/05 (早3月)</option>
+                <option value="2027-06">含27/06 (早2月)</option>
+                <option value="2027-07">含27/07 (早1月)</option>
+                <option value="2027-08">含27/08 (準時)</option>
               </select>
             </div>
             <div className="text-lg font-extrabold num-mono mt-0.5" style={{ color: '#38bdf8' }}>
@@ -370,8 +391,13 @@ export default function CardGoalPanel({
               <span className="text-xs font-medium">/月</span>
             </div>
             <div className="text-[11px] num-mono" style={{ color: 'var(--text-secondary)' }}>
-              至 {targetFinishYm.slice(2)} 共 {progress.monthsUntilTarget} 期・每期需再新增刷卡
+              至 {targetFinishYm.slice(2)} 共 {progress.monthsUntilTarget} 期・缺口 {fmtMoney(progress.gapForTarget, { unit: 'full', privacy })}
             </div>
+            {progress.excludedFutureInst > 0 && (
+              <div className="text-[10px] num-mono mt-0.5" style={{ color: 'var(--warn)' }}>
+                已排除 {addMonthsYm(targetFinishYm, 1).slice(2)} 後分期 {fmtMoney(progress.excludedFutureInst, { unit: 'full', privacy })}
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
