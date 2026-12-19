@@ -33,6 +33,7 @@ export default function TisaView({ data, unit, privacy, apiUrl, authToken, synci
   const [t50Alloc, setT50Alloc] = useState(tisa?.currentPlan?.t50 || 10000);
   const [editingFundId, setEditingFundId] = useState(null);
   const [unitsInput, setUnitsInput] = useState('');
+  const [vipZoomTarget, setVipZoomTarget] = useState(false); // false = 近距看波動 (預設), true = 對照 1500 萬門檻
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -492,7 +493,7 @@ export default function TisaView({ data, unit, privacy, apiUrl, authToken, synci
                 每日同步自動寫入「Ctbc_Vip_Snapshots」，長期追蹤銀行認列（含本金）與實際淨值（含市值）的收斂與達標軌跡
               </div>
             </div>
-            <div className="flex items-center gap-3 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            <div className="flex flex-wrap items-center gap-2.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-0.5 inline-block" style={{ background: '#d4af6a' }} />
                 銀行認列 AUM
@@ -501,6 +502,28 @@ export default function TisaView({ data, unit, privacy, apiUrl, authToken, synci
                 <span className="w-2.5 h-0.5 inline-block" style={{ background: '#38bdf8' }} />
                 實際淨值 AUM
               </span>
+              <div className="inline-flex rounded-lg p-0.5 border" style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}>
+                <button
+                  onClick={() => setVipZoomTarget(false)}
+                  className="px-2 py-0.5 rounded-md text-[10px] font-semibold transition"
+                  style={{
+                    background: !vipZoomTarget ? 'var(--accent)' : 'transparent',
+                    color: !vipZoomTarget ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                  }}
+                >
+                  看每日波動
+                </button>
+                <button
+                  onClick={() => setVipZoomTarget(true)}
+                  className="px-2 py-0.5 rounded-md text-[10px] font-semibold transition"
+                  style={{
+                    background: vipZoomTarget ? 'var(--accent)' : 'transparent',
+                    color: vipZoomTarget ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                  }}
+                >
+                  含 1,500萬線
+                </button>
+              </div>
               <span className="num-mono" style={{ color: 'var(--text-muted)' }}>
                 累計 {data.ctbcVip.history.length} 天
               </span>
@@ -518,7 +541,11 @@ export default function TisaView({ data, unit, privacy, apiUrl, authToken, synci
                   axisLine={false}
                 />
                 <YAxis
-                  domain={['auto', (dataMax) => Math.max(dataMax, 15500000)]}
+                  domain={
+                    vipZoomTarget
+                      ? ['auto', (dataMax) => Math.max(dataMax, 15500000)]
+                      : [(dataMin) => Math.max(0, Math.floor((dataMin - 200000) / 100000) * 100000), (dataMax) => Math.ceil((dataMax + 200000) / 100000) * 100000]
+                  }
                   tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
                   tickFormatter={(v) => (privacy ? '***' : `${Math.round(v / 10000)}萬`)}
                   width={54}
@@ -548,12 +575,14 @@ export default function TisaView({ data, unit, privacy, apiUrl, authToken, synci
                     );
                   }}
                 />
-                <ReferenceLine
-                  y={15000000}
-                  stroke="#d4af6a"
-                  strokeDasharray="4 4"
-                  label={{ value: '1,500萬 VIP', position: 'insideTopRight', fill: '#d4af6a', fontSize: 10 }}
-                />
+                {vipZoomTarget && (
+                  <ReferenceLine
+                    y={15000000}
+                    stroke="#d4af6a"
+                    strokeDasharray="4 4"
+                    label={{ value: '1,500萬 VIP', position: 'insideTopRight', fill: '#d4af6a', fontSize: 10 }}
+                  />
+                )}
                 <Line type="monotone" dataKey="aumByPrincipal" stroke="#d4af6a" strokeWidth={2.4} dot={{ r: 3 }} name="銀行認列" />
                 <Line type="monotone" dataKey="aumByNav" stroke="#38bdf8" strokeWidth={2.2} dot={{ r: 3 }} name="實際淨值" />
               </LineChart>
