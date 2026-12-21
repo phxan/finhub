@@ -86,6 +86,15 @@ export default function PortfolioView({ data, unit, privacy }) {
     return sumShares / 1000;
   }, [holdings]);
 
+  const tdccInfo = useMemo(() => {
+    const totalMv = stockSummary?.totalMarketValue || 0;
+    const yuantaAccountMv = data?.pledge?.yuanta?.summary?.accountMv || 0;
+    const capitalPledgedMv = data?.pledge?.capital?.summary?.pledgedMv || 0;
+    const tdccMv = Math.max(0, totalMv - yuantaAccountMv - capitalPledgedMv);
+    const pct = totalMv > 0 ? (tdccMv / totalMv) * 100 : 0;
+    return { totalMv, yuantaAccountMv, capitalPledgedMv, tdccMv, pct };
+  }, [stockSummary, data?.pledge]);
+
   const buyList = allocations.filter((a) => a.diffPct > 1.5);
   const trimList = allocations.filter((a) => a.diffPct < -1.5);
   const holdList = allocations.filter((a) => Math.abs(a.diffPct) <= 1.5);
@@ -93,7 +102,7 @@ export default function PortfolioView({ data, unit, privacy }) {
   return (
     <div className="space-y-4">
       {/* Top KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
         <div className="fin-card rounded-2xl p-4">
           <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>今日總損益 ({stockSummary.totalCount} 檔)</div>
           <div
@@ -113,6 +122,23 @@ export default function PortfolioView({ data, unit, privacy }) {
             總成本 {fmtMoney(stockSummary.totalCost, { unit, privacy })}
           </div>
         </div>
+        <div
+          className="fin-card rounded-2xl p-4"
+          title="集保市值 ＝ 庫存總市值 － 元大證金帳戶總庫存 － 群益證券已質押市值"
+        >
+          <div className="text-xs flex items-center justify-between gap-1" style={{ color: 'var(--text-secondary)' }}>
+            <span>集保市值</span>
+            <span className="num-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              佔總市值 {tdccInfo.pct.toFixed(1)}%
+            </span>
+          </div>
+          <div className="text-2xl font-extrabold num-mono mt-1" style={{ color: '#38bdf8' }}>
+            {fmtMoney(tdccInfo.tdccMv, { unit, privacy })}
+          </div>
+          <div className="text-[11px] num-mono mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+            扣元大 {fmtMoney(tdccInfo.yuantaAccountMv, { unit: 'wan', privacy })}・群益押 {fmtMoney(tdccInfo.capitalPledgedMv, { unit: 'wan', privacy })}
+          </div>
+        </div>
         <div className="fin-card rounded-2xl p-4">
           <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>累積未實現損益</div>
           <div
@@ -125,7 +151,7 @@ export default function PortfolioView({ data, unit, privacy }) {
             報酬率 {fmtPct(stockSummary.totalCumPnlPct, { signed: true })}
           </div>
         </div>
-        <div className="fin-card rounded-2xl p-4">
+        <div className="fin-card rounded-2xl p-4 col-span-2 lg:col-span-1">
           <div className="text-xs flex items-center justify-between" style={{ color: 'var(--text-secondary)' }}>
             <span>庫存總張數</span>
             <span className="num-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
