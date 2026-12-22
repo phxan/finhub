@@ -436,6 +436,63 @@ export default function App() {
     return { items, totalIn, totalOut };
   }, [data]);
 
+  // Upcoming ex-dividend & dividend payout events (next 14 days + 3-day urgent subset) for Smart Alerts Bell
+  const upcomingDividends = useMemo(() => {
+    if (!data?.dividendCalendar) {
+      return { items: [], exCount: 0, exTotal: 0, payCount: 0, payTotal: 0, urgent3d: [], nextBeyond: null };
+    }
+    const now = new Date();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const toIso = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    const startIso = toIso(todayMid);
+    const end14Iso = toIso(new Date(todayMid.getTime() + 14 * 86400000));
+    const end3Iso = toIso(new Date(todayMid.getTime() + 3 * 86400000));
+
+    const allFuture = [];
+    (data.dividendCalendar.exEvents || []).forEach((ev) => {
+      const iso = String(ev.date || '').slice(0, 10);
+      if (!iso || iso < startIso || !(ev.amount > 0)) return;
+      allFuture.push({
+        kind: 'ex',
+        date: iso,
+        code: String(ev.code || '').trim(),
+        name: String(ev.name || '').trim(),
+        amount: Math.round(ev.amount),
+        daysLeft: Math.round((new Date(`${iso}T00:00:00`).getTime() - todayMid.getTime()) / 86400000),
+      });
+    });
+    (data.dividendCalendar.payEvents || []).forEach((ev) => {
+      const iso = String(ev.date || '').slice(0, 10);
+      if (!iso || iso < startIso || !(ev.amount > 0)) return;
+      allFuture.push({
+        kind: 'pay',
+        date: iso,
+        code: String(ev.code || '').trim(),
+        name: String(ev.name || '').trim(),
+        amount: Math.round(ev.amount),
+        daysLeft: Math.round((new Date(`${iso}T00:00:00`).getTime() - todayMid.getTime()) / 86400000),
+      });
+    });
+
+    allFuture.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'ex' ? -1 : 1) || b.amount - a.amount);
+    const items = allFuture.filter((x) => x.date <= end14Iso);
+    const urgent3d = items.filter((x) => x.date <= end3Iso);
+    const nextBeyond = items.length === 0 ? allFuture[0] || null : null;
+
+    const exItems = items.filter((x) => x.kind === 'ex');
+    const payItems = items.filter((x) => x.kind === 'pay');
+    return {
+      items,
+      exCount: exItems.length,
+      exTotal: exItems.reduce((s, x) => s + x.amount, 0),
+      payCount: payItems.length,
+      payTotal: payItems.reduce((s, x) => s + x.amount, 0),
+      urgent3d,
+      nextBeyond,
+    };
+  }, [data]);
+
   // Smart dynamic alerts
   const alerts = useMemo(() => {
     if (!data) return [];
@@ -580,6 +637,22 @@ export default function App() {
         },
       });
     });
+    if (upcomingDividends.urgent3d.length > 0) {
+      const preview = upcomingDividends.urgent3d
+        .slice(0, 3)
+        .map((x) => `${x.date.slice(5)} ${x.code} ${x.kind === 'ex' ? '除息' : '配息'} ${fmtMoney(x.amount, { unit: 'full', privacy })}`)
+        .join('、');
+      list.push({
+        id: 'dividends-3d',
+        level: 'info',
+        title: `近期除息／配息（3 日內 ${upcomingDividends.urgent3d.length} 筆）`,
+        desc: `${preview}${upcomingDividends.urgent3d.length > 3 ? '…' : ''}`,
+        action: () => {
+          setActiveTab('calendar');
+          setShowAlerts(false);
+        },
+      });
+    }
     const upcoming = (data.events || []).find((ev) => {
       const d = daysBetween(today, ev.date);
       return d >= 0 && d <= 365;
@@ -598,7 +671,7 @@ export default function App() {
       });
     }
     return list;
-  }, [data]);
+  }, [data, upcomingDividends, privacy]);
 
   // Passcode Lock Screen (Zero static personal data loaded before auth)
   if (!data) {
@@ -963,6 +1036,87 @@ export default function App() {
                                 style={{ color: it.type === 'deposit' ? 'var(--up)' : 'var(--down)' }}
                               >
                                 {it.type === 'deposit' ? '+' : '-'}{fmtMoney(it.amount, { unit: 'full', privacy })}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  {/* Upcoming Ex-Dividend & Dividend Payouts (Next 14 Days) */}
+                  <div
+                    className="rounded-xl p-2.5 border space-y-1.5"
+                    style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold" style={{ color: '#d4af6a' }}>
+                        💰 近期除息與配息（未來 14 日・{upcomingDividends.items.length} 筆）
+                      </span>
+                      <button
+                        onClick={() => {
+                          setActiveTab('calendar');
+                          setShowAlerts(false);
+                        }}
+                        className="text-[10px] font-semibold hover:underline"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        看除息日曆 →
+                      </button>
+                    </div>
+                    {upcomingDividends.items.length === 0 ? (
+                      <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        未來 14 日內無除息或配息預告
+                        {upcomingDividends.nextBeyond && (
+                          <span className="block mt-0.5 num-mono" style={{ color: 'var(--text-secondary)' }}>
+                            下一筆：{upcomingDividends.nextBeyond.date.slice(5)}{' '}
+                            {upcomingDividends.nextBeyond.code}{' '}
+                            {upcomingDividends.nextBeyond.kind === 'ex' ? '除息' : '配息'}{' '}
+                            {fmtMoney(upcomingDividends.nextBeyond.amount, { unit: 'full', privacy })}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="text-[11px] num-mono flex flex-wrap items-center gap-3" style={{ color: 'var(--text-secondary)' }}>
+                          {upcomingDividends.exCount > 0 && (
+                            <span>
+                              除息 {upcomingDividends.exCount} 筆{' '}
+                              <b style={{ color: '#38bdf8' }}>{fmtMoney(upcomingDividends.exTotal, { unit: 'full', privacy })}</b>
+                            </span>
+                          )}
+                          {upcomingDividends.payCount > 0 && (
+                            <span>
+                              配息 {upcomingDividends.payCount} 筆{' '}
+                              <b style={{ color: 'var(--up)' }}>+{fmtMoney(upcomingDividends.payTotal, { unit: 'full', privacy })}</b>
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-1 pt-1 border-t max-h-40 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+                          {upcomingDividends.items.map((it, idx) => (
+                            <div key={`${it.kind}-${it.date}-${it.code}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
+                              <div className="min-w-0 truncate flex items-center gap-1">
+                                <span className="num-mono font-semibold shrink-0" style={{ color: it.daysLeft <= 1 ? 'var(--warn)' : 'var(--text-muted)' }}>
+                                  {it.daysLeft === 0 ? '今日' : it.daysLeft === 1 ? '明日' : it.date.slice(5)}
+                                </span>
+                                <span
+                                  className="px-1 py-0.5 rounded text-[10px] font-bold shrink-0"
+                                  style={{
+                                    background: it.kind === 'ex' ? 'rgba(56, 189, 248, 0.16)' : 'var(--up-bg)',
+                                    color: it.kind === 'ex' ? '#38bdf8' : 'var(--up)',
+                                  }}
+                                >
+                                  {it.kind === 'ex' ? '除息' : '配息'}
+                                </span>
+                                <span className="truncate" style={{ color: 'var(--text-primary)' }}>
+                                  <span className="num-mono font-semibold mr-1">{it.code}</span>
+                                  {it.name}
+                                </span>
+                              </div>
+                              <span
+                                className="num-mono font-bold shrink-0"
+                                style={{ color: it.kind === 'ex' ? '#38bdf8' : 'var(--up)' }}
+                              >
+                                {it.kind === 'pay' ? '+' : ''}{fmtMoney(it.amount, { unit: 'full', privacy })}
                               </span>
                             </div>
                           ))}
