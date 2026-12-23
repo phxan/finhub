@@ -244,54 +244,62 @@ export default function OverviewView({
   const nextDefensePoints = Math.round(taiexBase * (nextThreshold.ratio / currRatio));
   const nextDefenseDropPct = ((nextThreshold.ratio / currRatio) - 1) * 100;
 
+  const currentYearStr = String(new Date().getFullYear());
+  const nextYearStr = String(new Date().getFullYear() + 1);
+
   const annualRealizedWithTotal = useMemo(() => {
     const base = (annualRealized || []).map((item) => {
-      const isCurrent = item.year === '2026';
+      const isCurrent = item.year === currentYearStr;
       const total = (item.dividend || 0) + (item.gain || 0);
       const achievePct = item.target > 0 ? +((total / item.target) * 100).toFixed(1) : null;
       return {
         ...item,
-        label: isCurrent ? '2026 (今年)' : item.year,
+        label: isCurrent ? `${currentYearStr} (今年)` : item.year,
         total,
         achievePct,
         isForecast: false,
       };
     });
 
-    // Conservative next-year (2027) forecast:
-    // 1) Dividend: this year's realized dividend * (1 + portfolioYield * 0.80) (DRIP compounding with 80% conservative haircut)
-    // 2) Capital gain: median of last 3 years' realized gains * 0.70 (filters out outlier boom year like 2026)
-    const last3Gains = base
-      .slice(-3)
+    // Conservative next-year forecast:
+    // 1) Dividend: max(YTD realized dividend, annualized monthlyDividend) * (1 + portfolioYield * 0.80)
+    //    so early-year YTD (e.g. Jan) doesn't understate full-year dividend projection
+    // 2) Capital gain: median of last 3 completed years' realized gains * 0.70
+    const completedRows = base.filter((r) => r.year !== currentYearStr);
+    const gainSource = completedRows.length >= 3 ? completedRows.slice(-3) : base.slice(-3);
+    const last3Gains = gainSource
       .map((r) => r.gain || 0)
       .sort((a, b) => a - b);
     const medianGain = last3Gains.length ? last3Gains[Math.floor(last3Gains.length / 2)] : 600000;
-    const estGain2027 = Math.round(medianGain * 0.7);
+    const estGainNext = Math.round(medianGain * 0.7);
     const currYieldDec = (latest.portfolioYield || 6.82) / 100;
-    const baseDiv2026 = latest.realizedDividend || (latest.monthlyDividend || 141721) * 12;
-    const estDiv2027 = Math.round(baseDiv2026 * (1 + currYieldDec * 0.8));
+    const annualizedDiv = (latest.monthlyDividend || 141721) * 12;
+    const baseDiv = Math.max(latest.realizedDividend || 0, annualizedDiv);
+    const estDivNext = Math.round(baseDiv * (1 + currYieldDec * 0.8));
 
     base.push({
-      year: '2027',
-      label: '2027 (保守預估)',
-      dividend: estDiv2027,
-      gain: estGain2027,
-      total: estDiv2027 + estGain2027,
-      target: estDiv2027 + estGain2027,
+      year: nextYearStr,
+      label: `${nextYearStr} (保守預估)`,
+      dividend: estDivNext,
+      gain: estGainNext,
+      total: estDivNext + estGainNext,
+      target: estDivNext + estGainNext,
       achievePct: null,
       isForecast: true,
-      forecastNote: `股息：今年×(1+${(currYieldDec * 100).toFixed(2)}%×80%) ｜ 價差：近3年中位數打7折`,
+      forecastNote: `股息：年化股息×(1+${(currYieldDec * 100).toFixed(2)}%×80%) ｜ 價差：近3年實績中位數打7折`,
     });
 
     return base;
-  }, [annualRealized, latest.monthlyDividend, latest.realizedDividend, latest.portfolioYield]);
+  }, [annualRealized, currentYearStr, nextYearStr, latest.monthlyDividend, latest.realizedDividend, latest.portfolioYield]);
 
-  const realizedTotal2026 = (latest.realizedDividend || 0) + (latest.realizedGain || 0);
+  const currentYearEntry = (annualRealized || []).find((r) => r.year === currentYearStr);
+  const currentYearTarget = currentYearEntry?.target || 2350000;
+  const realizedTotalCurrent = (latest.realizedDividend || 0) + (latest.realizedGain || 0);
   const goals = [
     {
-      label: '2026 年度已實現收益目標',
-      pct: Math.min(200, Math.round((realizedTotal2026 / 2350000) * 1000) / 10),
-      sub: `${fmtMoney(realizedTotal2026, { unit, privacy })} / 235 萬`,
+      label: `${currentYearStr} 年度已實現收益目標`,
+      pct: Math.min(200, Math.round((realizedTotalCurrent / currentYearTarget) * 1000) / 10),
+      sub: `${fmtMoney(realizedTotalCurrent, { unit, privacy })} / ${Math.round(currentYearTarget / 10000)} 萬`,
       color: 'var(--up)',
     },
     {
@@ -665,7 +673,7 @@ export default function OverviewView({
                             <span style={{ color: 'var(--accent)' }}>● 股息收入</span>
                             <span>{fmtMoney(row.dividend, { unit: 'full', privacy })} ({divPct}%)</span>
                           </div>
-                          {row.year === '2026' && row.target > 0 && (
+                          {row.year === currentYearStr && row.target > 0 && (
                             <div className="pt-1 border-t text-[11px] num-mono flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-2)' }}>
                               <span>年度目標 {Math.round(row.target / 10000)} 萬</span>
                               <span className="font-bold">達成 {row.achievePct}%</span>
@@ -713,7 +721,7 @@ export default function OverviewView({
                       position="center"
                       content={({ x, y, width, height, value, index }) => {
                         const row = annualRealizedWithTotal[index];
-                        if (!row || row.year !== '2026' || !value || height < 44) return null;
+                        if (!row || row.year !== currentYearStr || !value || height < 44) return null;
                         const cx = x + width / 2;
                         const cy = y + height / 2;
                         return (
