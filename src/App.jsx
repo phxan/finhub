@@ -231,6 +231,25 @@ export default function App() {
   const inboxFileRef = useRef(null);
   const [inboxUploading, setInboxUploading] = useState('');
   const [inboxToast, setInboxToast] = useState(null);
+  const [tgSending, setTgSending] = useState(false);
+
+  const handleSendTgAlerts = async () => {
+    if (tgSending) return;
+    setTgSending(true);
+    try {
+      const json = await gasPost(apiUrl, authToken, { action: 'telegram_send_daily_alerts' });
+      if (json && json.ok) {
+        setInboxToast({ type: 'ok', msg: '已將今日智慧監控提醒推播至 Telegram！' });
+      } else {
+        setInboxToast({ type: 'err', msg: `TG 推播失敗：${json?.error || '未知錯誤'}` });
+      }
+    } catch (err) {
+      setInboxToast({ type: 'err', msg: `TG 推播失敗：${err?.message || String(err)}` });
+    } finally {
+      setTgSending(false);
+      setTimeout(() => setInboxToast(null), 4500);
+    }
+  };
 
   const handleInboxUpload = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -986,7 +1005,22 @@ export default function App() {
                 >
                   <div className="flex items-center justify-between px-1 pb-1 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
                     <span className="text-xs font-bold">智慧監控提醒 ({alerts.length})</span>
-                    <button onClick={() => setShowAlerts(false)} className="text-xs" style={{ color: 'var(--text-muted)' }}>關閉</button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleSendTgAlerts}
+                        disabled={tgSending}
+                        className="text-[11px] font-semibold px-2 py-0.5 rounded-lg border transition hover:opacity-90"
+                        style={{
+                          background: 'rgba(56, 189, 248, 0.14)',
+                          borderColor: 'rgba(56, 189, 248, 0.45)',
+                          color: '#38bdf8',
+                        }}
+                        title="立即將今日智慧監控提醒推播至 Telegram（每日 07:30 也會自動發送）"
+                      >
+                        {tgSending ? '傳送中…' : '✈️ 推播 TG'}
+                      </button>
+                      <button onClick={() => setShowAlerts(false)} className="text-xs" style={{ color: 'var(--text-muted)' }}>關閉</button>
+                    </div>
                   </div>
 
                   {/* Next 4 Days (Today + 3 Days) All-Account Cashflow Summary */}
