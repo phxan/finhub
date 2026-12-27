@@ -876,6 +876,19 @@ export default function CashflowView({ data, unit, privacy }) {
                         <span className="text-[10px] num-mono font-normal px-1.5 py-0.5 rounded" style={{ background: 'var(--bg-card)', color: 'var(--text-muted)' }}>
                           {l.currentRate.toFixed(2)}%
                         </span>
+                        {l.nextRate > 0 && Math.abs(l.nextRate - l.currentRate) >= 0.005 && (
+                          <span
+                            className="text-[10px] num-mono font-bold px-1.5 py-0.5 rounded"
+                            style={{
+                              background: l.nextRate > l.currentRate ? 'var(--warn-bg)' : 'var(--down-bg)',
+                              color: l.nextRate > l.currentRate ? 'var(--warn)' : 'var(--down)',
+                            }}
+                            title={`來源「貸」表 ${l.nextRateYm || '下期'} 起利率調整為 ${l.nextRate.toFixed(2)}%`}
+                          >
+                            → {l.nextRateYm ? `${Number(l.nextRateYm.slice(5))}月 ` : '下期 '}
+                            {l.nextRate.toFixed(2)}%
+                          </span>
+                        )}
                         {l.graceRemainingMonths > 0 && (
                           <span className="text-[10px] num-mono font-semibold px-1.5 py-0.5 rounded" style={{ background: 'rgba(245,158,11,0.16)', color: 'var(--warn)' }}>
                             寬限期剩 {l.graceRemainingMonths} 個月
