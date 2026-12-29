@@ -256,7 +256,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
         },
       },
       isImmediate && isFuture
-        ? `已立即實扣並寫回「${acc.name}」`
+        ? `已即時計入餘額並寫回「${acc.name}」`
         : `已插入「${date} ${title}」並寫回「${acc.name}」`,
       { ...ledger, entries: optimisticEntries }
     );
@@ -538,7 +538,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
         },
       },
       isImmediate && isFuture
-        ? `已立即實扣並寫回「${acc.name}」（不採預約抵銷）`
+        ? `已即時計入餘額並寫回「${acc.name}」（不採預約抵銷）`
         : `已依日期插入並寫回「${acc.name}」`,
       { ...ledger, entries: optimisticEntries }
     );
@@ -593,7 +593,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
         },
       },
       isImmediate && isFuture
-        ? `已改為立即實扣並寫回「${acc.name}」`
+        ? `已改為即時計入餘額並寫回「${acc.name}」`
         : `已更新並寫回「${acc.name}」`,
       { ...ledger, entries: optimisticEntries }
     );
@@ -716,7 +716,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
       showNotice(
         'ok',
         res.generatedCount > 0
-          ? `已從 Gmail 自動匯入 ${res.generatedCount} 筆群益「證券交割」（已直接實扣）！`
+          ? `已從 Gmail 自動匯入 ${res.generatedCount} 筆群益「證券交割」（已即時計入餘額）！`
           : '近 7 天群益成交信皆已匯入，無新增交割款'
       );
     }
@@ -1015,7 +1015,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                     onChange={(e) => setAddForm({ ...addForm, immediate: e.target.checked })}
                     className="rounded"
                   />
-                  <span>立即實扣／入帳（不以預約公式抵銷，輸入「交割」時自動勾選，避免 T+2 虛增資產）</span>
+                  <span>即時計入餘額（不以預約公式抵銷，輸入「交割」時自動勾選，避免 T+2 虛增資產）</span>
                 </label>
               </form>
             )}
@@ -1130,9 +1130,9 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                     borderColor: editingRow.immediate ? 'var(--down)' : 'var(--border-subtle)',
                                     color: editingRow.immediate ? 'var(--down)' : 'var(--text-secondary)',
                                   }}
-                                  title="切換：實扣（立即加減結餘，不寫預約公式）vs 預約（到期日才加減結餘）"
+                                  title="切換：即時（立即加減餘額，不寫預約公式）vs 預約（到期日才加減餘額）"
                                 >
-                                  {editingRow.immediate ? '⚡ 實扣' : '🕒 預約'}
+                                  {editingRow.immediate ? '⚡ 即時' : '🕒 預約'}
                                 </button>
                               )}
                             </div>
@@ -1295,10 +1295,13 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                             {row.isImmediate && (
                               <span
                                 className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded font-semibold"
-                                style={{ background: 'var(--down-bg)', color: 'var(--down)' }}
-                                title="此筆為未來日期但已直接計入結餘（不採預約抵銷）"
+                                style={{
+                                  background: row.type === 'deposit' ? 'var(--up-bg)' : 'var(--down-bg)',
+                                  color: row.type === 'deposit' ? 'var(--up)' : 'var(--down)',
+                                }}
+                                title="此筆為未來日期但已直接計入餘額（不採預約抵銷）"
                               >
-                                已實扣
+                                即時計入
                               </span>
                             )}
                             {row.isFuture && !row.isImmediate && (
@@ -1450,9 +1453,9 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                         borderColor: inlineInsert.immediate ? 'var(--down)' : 'var(--border-subtle)',
                                         color: inlineInsert.immediate ? 'var(--down)' : 'var(--text-secondary)',
                                       }}
-                                      title="切換：實扣（立即加減結餘）vs 預約（到期日才加減結餘）"
+                                      title="切換：即時（立即加減餘額）vs 預約（到期日才加減餘額）"
                                     >
-                                      {inlineInsert.immediate ? '⚡ 實扣' : '🕒 預約'}
+                                      {inlineInsert.immediate ? '⚡ 即時' : '🕒 預約'}
                                     </button>
                                   )}
                                 </div>
