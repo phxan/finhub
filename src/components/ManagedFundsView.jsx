@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Loader2,
   Clock,
+  ExternalLink,
 } from 'lucide-react';
 import { fmtMoney } from '../utils/format';
 import { gasPost } from '../utils/gasApi';
@@ -229,7 +230,7 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
   const handleSyncRateToSheet = async () => {
     await callManagedApi(
       { action: 'managed_sync_rate', factorPct },
-      `已同步回寫「咕投」(${baseYield.toFixed(2)}%) 並自動更新台灣銀行／LINE BANK 未來分潤預約列`
+      `已同步回寫「咕投」(${baseYield.toFixed(2)}%)、「投資分潤CSV (bama.html)」與台銀／LINE BANK 未來分潤預約列`
     );
   };
 
@@ -438,15 +439,30 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
               />
               <span className="num-mono font-bold w-9">{factorPct}%</span>
             </div>
+            <a
+              href="https://phxan.github.io/iveskpi/bama.html"
+              target="_blank"
+              rel="noreferrer"
+              className="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 border transition hover:opacity-90"
+              style={{
+                background: 'var(--bg-elevated)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+              title="開啟給爸媽查看的專屬投資分潤網頁（bama.html）"
+            >
+              <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+              爸媽專區網頁
+            </a>
             <button
               onClick={handleSyncRateToSheet}
               disabled={busy}
               className="px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition disabled:opacity-50"
               style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
-              title="同步回寫咕投 N3/Q5/Y5，並自動更新台灣銀行（媽媽）與 LINE BANK（爸爸）2/1、5/1、11/1 預約分潤列"
+              title="同步回寫咕投 N3/Q5/Y5、投資分潤CSV (bama.html)，並自動更新台灣銀行（媽媽）與 LINE BANK（爸爸）2/1、5/1、11/1 預約分潤列"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-              同步咕投＋台銀/LB
+              同步咕投＋分潤CSV＋銀行
             </button>
           </div>
         </div>
