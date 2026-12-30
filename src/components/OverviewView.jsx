@@ -192,15 +192,13 @@ export default function OverviewView({
     const high = { ...trendData[highIdx], idx: highIdx, anchor: anchorFor(highIdx) };
     const low = { ...trendData[lowIdx], idx: lowIdx, anchor: anchorFor(lowIdx) };
     const latestPt = trendData[trendData.length - 1];
+    const fromHighDiff = latestPt?.netWorth != null ? latestPt.netWorth - high.netWorth : null;
+    const fromLowDiff = latestPt?.netWorth != null ? latestPt.netWorth - low.netWorth : null;
     const fromHighPct =
-      high.netWorth > 0 && latestPt?.netWorth != null
-        ? ((latestPt.netWorth - high.netWorth) / high.netWorth) * 100
-        : null;
+      high.netWorth > 0 && fromHighDiff !== null ? (fromHighDiff / high.netWorth) * 100 : null;
     const fromLowPct =
-      low.netWorth > 0 && latestPt?.netWorth != null
-        ? ((latestPt.netWorth - low.netWorth) / low.netWorth) * 100
-        : null;
-    return { high, low, latestPt, fromHighPct, fromLowPct };
+      low.netWorth > 0 && fromLowDiff !== null ? (fromLowDiff / low.netWorth) * 100 : null;
+    return { high, low, latestPt, fromHighPct, fromLowPct, fromHighDiff, fromLowDiff };
   }, [trendData]);
 
   const donutData = useMemo(() => {
@@ -543,17 +541,19 @@ export default function OverviewView({
                     : `距前高 (${netWorthExtrema.high.date.slice(5)}) ${netWorthExtrema.fromHighPct.toFixed(1)}%`}
                 </span>
               )}
-              {netWorthExtrema.fromLowPct !== null && (
+              {netWorthExtrema.fromLowDiff !== null && (
                 <span
                   className="px-2 py-0.5 rounded-md font-bold"
                   style={{
-                    background: netWorthExtrema.fromLowPct <= 0.05 ? 'var(--down-bg)' : 'var(--up-bg)',
-                    color: netWorthExtrema.fromLowPct <= 0.05 ? 'var(--down)' : 'var(--up)',
+                    background: netWorthExtrema.fromLowDiff <= 0 ? 'var(--down-bg)' : 'var(--up-bg)',
+                    color: netWorthExtrema.fromLowDiff <= 0 ? 'var(--down)' : 'var(--up)',
                   }}
                 >
-                  {netWorthExtrema.fromLowPct <= 0.05
+                  {netWorthExtrema.fromLowDiff <= 0
                     ? `處 ${range} 區間低點`
-                    : `距前低 (${netWorthExtrema.low.date.slice(5)}) +${netWorthExtrema.fromLowPct.toFixed(1)}%`}
+                    : netWorthExtrema.fromLowPct !== null
+                    ? `距前低 (${netWorthExtrema.low.date.slice(5)}) +${netWorthExtrema.fromLowPct.toFixed(1)}%`
+                    : `距前低 (${netWorthExtrema.low.date.slice(5)}) ${fmtMoney(netWorthExtrema.fromLowDiff, { unit, privacy, signed: true })}`}
                 </span>
               )}
             </div>
@@ -582,8 +582,10 @@ export default function OverviewView({
                       const val = Number(payload[0]?.value ?? 0);
                       const hi = netWorthExtrema.high;
                       const lo = netWorthExtrema.low;
-                      const diffHi = hi && hi.netWorth > 0 ? ((val - hi.netWorth) / hi.netWorth) * 100 : null;
-                      const diffLo = lo && lo.netWorth > 0 ? ((val - lo.netWorth) / lo.netWorth) * 100 : null;
+                      const diffHiVal = hi ? val - hi.netWorth : null;
+                      const diffLoVal = lo ? val - lo.netWorth : null;
+                      const diffHi = hi && hi.netWorth > 0 ? (diffHiVal / hi.netWorth) * 100 : null;
+                      const diffLo = lo && lo.netWorth > 0 ? (diffLoVal / lo.netWorth) * 100 : null;
                       return (
                         <div
                           className="rounded-xl px-3 py-2 border shadow-xl text-xs space-y-1 num-mono"
@@ -595,14 +597,24 @@ export default function OverviewView({
                         >
                           <div className="font-semibold" style={{ color: 'var(--text-secondary)' }}>{label}</div>
                           <div className="font-bold">淨資產：{fmtMoney(val, { unit: 'full', privacy })}</div>
-                          {diffHi !== null && (
-                            <div className="text-[11px]" style={{ color: diffHi >= -0.05 ? 'var(--accent)' : 'var(--down)' }}>
-                              距前高 ({hi.date.slice(5)})：{diffHi >= -0.05 ? '0.0%（區間高）' : `${diffHi.toFixed(1)}%`}
+                          {diffHiVal !== null && (
+                            <div className="text-[11px]" style={{ color: diffHiVal >= 0 ? 'var(--accent)' : 'var(--down)' }}>
+                              距前高 ({hi.date.slice(5)})：
+                              {diffHiVal >= 0
+                                ? '0.0%（區間高）'
+                                : diffHi !== null
+                                ? `${diffHi.toFixed(1)}%`
+                                : fmtMoney(diffHiVal, { unit, privacy, signed: true })}
                             </div>
                           )}
-                          {diffLo !== null && (
-                            <div className="text-[11px]" style={{ color: diffLo <= 0.05 ? 'var(--down)' : 'var(--up)' }}>
-                              距前低 ({lo.date.slice(5)})：{diffLo <= 0.05 ? '0.0%（區間低）' : `+${diffLo.toFixed(1)}%`}
+                          {diffLoVal !== null && (
+                            <div className="text-[11px]" style={{ color: diffLoVal <= 0 ? 'var(--down)' : 'var(--up)' }}>
+                              距前低 ({lo.date.slice(5)})：
+                              {diffLoVal <= 0
+                                ? '0.0%（區間低）'
+                                : diffLo !== null
+                                ? `+${diffLo.toFixed(1)}%`
+                                : fmtMoney(diffLoVal, { unit, privacy, signed: true })}
                             </div>
                           )}
                         </div>
