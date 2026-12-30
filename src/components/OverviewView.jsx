@@ -177,7 +177,7 @@ export default function OverviewView({
   }, [history, range]);
 
   const netWorthExtrema = useMemo(() => {
-    if (!trendData || trendData.length < 2) return { high: null, low: null };
+    if (!trendData || trendData.length < 2) return { high: null, low: null, latestPt: null, fromHighPct: null, fromLowPct: null };
     let highIdx = 0;
     let lowIdx = 0;
     trendData.forEach((d, i) => {
@@ -189,10 +189,18 @@ export default function OverviewView({
       if (idx >= trendData.length * 0.84) return 'end';
       return 'middle';
     };
-    return {
-      high: { ...trendData[highIdx], idx: highIdx, anchor: anchorFor(highIdx) },
-      low: { ...trendData[lowIdx], idx: lowIdx, anchor: anchorFor(lowIdx) },
-    };
+    const high = { ...trendData[highIdx], idx: highIdx, anchor: anchorFor(highIdx) };
+    const low = { ...trendData[lowIdx], idx: lowIdx, anchor: anchorFor(lowIdx) };
+    const latestPt = trendData[trendData.length - 1];
+    const fromHighPct =
+      high.netWorth > 0 && latestPt?.netWorth != null
+        ? ((latestPt.netWorth - high.netWorth) / high.netWorth) * 100
+        : null;
+    const fromLowPct =
+      low.netWorth > 0 && latestPt?.netWorth != null
+        ? ((latestPt.netWorth - low.netWorth) / low.netWorth) * 100
+        : null;
+    return { high, low, latestPt, fromHighPct, fromLowPct };
   }, [trendData]);
 
   const donutData = useMemo(() => {
@@ -514,6 +522,43 @@ export default function OverviewView({
             )}
           </div>
 
+          {chartTab === 'netWorth' && netWorthExtrema.high && netWorthExtrema.low && netWorthExtrema.latestPt && (
+            <div className="flex flex-wrap items-center gap-2 mb-2 text-[11px] num-mono">
+              <span
+                className="px-2 py-0.5 rounded-md font-semibold"
+                style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+              >
+                最新 ({netWorthExtrema.latestPt.date.slice(5)})
+              </span>
+              {netWorthExtrema.fromHighPct !== null && (
+                <span
+                  className="px-2 py-0.5 rounded-md font-bold"
+                  style={{
+                    background: netWorthExtrema.fromHighPct >= -0.05 ? 'var(--accent-soft)' : 'var(--down-bg)',
+                    color: netWorthExtrema.fromHighPct >= -0.05 ? 'var(--accent)' : 'var(--down)',
+                  }}
+                >
+                  {netWorthExtrema.fromHighPct >= -0.05
+                    ? `★ 創 ${range} 區間新高`
+                    : `距前高 (${netWorthExtrema.high.date.slice(5)}) ${netWorthExtrema.fromHighPct.toFixed(1)}%`}
+                </span>
+              )}
+              {netWorthExtrema.fromLowPct !== null && (
+                <span
+                  className="px-2 py-0.5 rounded-md font-bold"
+                  style={{
+                    background: netWorthExtrema.fromLowPct <= 0.05 ? 'var(--down-bg)' : 'var(--up-bg)',
+                    color: netWorthExtrema.fromLowPct <= 0.05 ? 'var(--down)' : 'var(--up)',
+                  }}
+                >
+                  {netWorthExtrema.fromLowPct <= 0.05
+                    ? `處 ${range} 區間低點`
+                    : `距前低 (${netWorthExtrema.low.date.slice(5)}) +${netWorthExtrema.fromLowPct.toFixed(1)}%`}
+                </span>
+              )}
+            </div>
+          )}
+
           <div className="h-[270px] 2xl:h-[340px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               {chartTab === 'netWorth' ? (
@@ -532,16 +577,37 @@ export default function OverviewView({
                     width={54}
                   />
                   <Tooltip
-                    contentStyle={{
-                      background: 'var(--bg-sidebar)',
-                      border: '1px solid var(--border-strong)',
-                      borderRadius: 12,
-                      fontSize: 12,
-                      color: 'var(--text-primary)',
+                    content={({ active, payload, label }) => {
+                      if (!active || !payload || !payload.length) return null;
+                      const val = Number(payload[0]?.value ?? 0);
+                      const hi = netWorthExtrema.high;
+                      const lo = netWorthExtrema.low;
+                      const diffHi = hi && hi.netWorth > 0 ? ((val - hi.netWorth) / hi.netWorth) * 100 : null;
+                      const diffLo = lo && lo.netWorth > 0 ? ((val - lo.netWorth) / lo.netWorth) * 100 : null;
+                      return (
+                        <div
+                          className="rounded-xl px-3 py-2 border shadow-xl text-xs space-y-1 num-mono"
+                          style={{
+                            background: 'var(--bg-sidebar)',
+                            borderColor: 'var(--border-strong)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <div className="font-semibold" style={{ color: 'var(--text-secondary)' }}>{label}</div>
+                          <div className="font-bold">淨資產：{fmtMoney(val, { unit: 'full', privacy })}</div>
+                          {diffHi !== null && (
+                            <div className="text-[11px]" style={{ color: diffHi >= -0.05 ? 'var(--accent)' : 'var(--down)' }}>
+                              距前高 ({hi.date.slice(5)})：{diffHi >= -0.05 ? '0.0%（區間高）' : `${diffHi.toFixed(1)}%`}
+                            </div>
+                          )}
+                          {diffLo !== null && (
+                            <div className="text-[11px]" style={{ color: diffLo <= 0.05 ? 'var(--down)' : 'var(--up)' }}>
+                              距前低 ({lo.date.slice(5)})：{diffLo <= 0.05 ? '0.0%（區間低）' : `+${diffLo.toFixed(1)}%`}
+                            </div>
+                          )}
+                        </div>
+                      );
                     }}
-                    itemStyle={{ color: 'var(--text-primary)' }}
-                    labelStyle={{ color: 'var(--text-secondary)' }}
-                    formatter={(v) => [fmtMoney(v, { unit: 'full', privacy }), '淨資產']}
                   />
                   <Area type="monotone" dataKey="netWorth" stroke="var(--accent)" strokeWidth={2.4} fill="url(#netGrad)" />
                   {netWorthExtrema.high && (
