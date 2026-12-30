@@ -1176,7 +1176,18 @@ export default function PledgeView({
                         </td>
                         <td className="py-2.5 px-2 text-right whitespace-nowrap num font-bold">
                           {lot.loanAmount > 0 ? (
-                            <span style={{ color: ratioColor(lot.lotRatio) }}>{lot.lotRatio.toFixed(2)}%</span>
+                            <div>
+                              <span style={{ color: ratioColor(lot.lotRatio) }}>{lot.lotRatio.toFixed(2)}%</span>
+                              {lot.refinancePreview && (
+                                <div
+                                  className="text-[10px] font-semibold mt-0.5"
+                                  style={{ color: 'var(--warn)' }}
+                                  title={`借新還舊拉至 250% 預估自備款：本金差額 ${fmtMoney(lot.refinancePreview.principalPay, 'exact', privacy)} ＋ 18M 息約 ${fmtMoney(lot.refinancePreview.estInterest, 'exact', privacy)}（到期前 20 日將自動預約至國泰世華帳本並每日隨收盤價更新）`}
+                                >
+                                  250%備款 {fmtMoney(lot.refinancePreview.totalCash, 'wan', privacy)}
+                                </div>
+                              )}
+                            </div>
                           ) : (
                             <span style={{ color: 'var(--text-muted)' }}>無借款</span>
                           )}
