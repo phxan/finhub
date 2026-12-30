@@ -1182,7 +1182,7 @@ export default function PledgeView({
                                 <div
                                   className="text-[10px] font-semibold mt-0.5"
                                   style={{ color: 'var(--warn)' }}
-                                  title={`借新還舊拉至 250% 預估自備款：本金差額 ${fmtMoney(lot.refinancePreview.principalPay, 'exact', privacy)} ＋ 18M 息約 ${fmtMoney(lot.refinancePreview.estInterest, 'exact', privacy)}（到期前 20 日將自動預約至國泰世華帳本並每日隨收盤價更新）`}
+                                  title={`借新還舊拉至 250% 預估自備款：本金差額 ${fmtMoney(lot.refinancePreview.principalPay, 'exact', privacy)} ＋ 18M 息約 ${fmtMoney(lot.refinancePreview.estInterest, 'exact', privacy)}（已於到期前 20 日自動預約至國泰世華帳本並每日隨收盤價更新）`}
                                 >
                                   250%備款 {fmtMoney(lot.refinancePreview.totalCash, 'wan', privacy)}
                                 </div>
