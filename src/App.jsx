@@ -445,7 +445,7 @@ export default function App() {
     const toIso = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
     const startIso = toIso(todayMid);
     const endIso = toIso(new Date(todayMid.getTime() + 3 * 86400000));
-    const INTERNAL_RE = /^(中國信託|群益證券|國泰世華|LINE\s*BANK|Richart|永豐大戶|台北富邦|聯邦銀行|日盛銀行|台新銀行|台灣銀行|彰化銀行|中華郵局|口袋帳戶)$/i;
+    const INTERNAL_RE = /^(中國信託|群益證券|群益一戶通|國泰世華|LINE\s*BANK|台新\s*Richart|Richart|RICHAT|永豐大戶|台北富邦|聯邦銀行|日盛銀行|台新銀行|台灣銀行|彰化銀行|中華郵局|中華郵政|口袋帳戶|元大證金)$/i;
 
     const items = [];
     const seenWithdraws = [];

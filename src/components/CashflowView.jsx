@@ -56,7 +56,7 @@ export default function CashflowView({ data, unit, privacy }) {
 
     // 1. All 13 bank accounts' upcoming 30-day scheduled entries (交割款、TISA、房信貸、信用卡、預約配息等)
     // Exclude pure internal transfers between own bank accounts so net cashflow isn't inflated
-    const INTERNAL_TRANSFER_RE = /^(中國信託|群益證券|國泰世華|LINE\s*BANK|Richart|永豐大戶|台北富邦|聯邦銀行|日盛銀行|台新銀行|台灣銀行|彰化銀行|中華郵局|口袋帳戶)$/i;
+    const INTERNAL_TRANSFER_RE = /^(中國信託|群益證券|群益一戶通|國泰世華|LINE\s*BANK|台新\s*Richart|Richart|RICHAT|永豐大戶|台北富邦|聯邦銀行|日盛銀行|台新銀行|台灣銀行|彰化銀行|中華郵局|中華郵政|口袋帳戶|元大證金)$/i;
     const hasCathayDca = { v: false };
     (upcomingLedgerEvents || []).forEach((ev) => {
       const iso = String(ev.date || '').slice(0, 10);
