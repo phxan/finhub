@@ -227,6 +227,8 @@ export default function App() {
   const [showStressModal, setShowStressModal] = useState(false);
   const [showDeltaModal, setShowDeltaModal] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
+  const alertsContainerRef = useRef(null);
+  const alertsPanelRef = useRef(null);
   const [mobileMenu, setMobileMenu] = useState(false);
   const inboxFileRef = useRef(null);
   const [inboxUploading, setInboxUploading] = useState('');
@@ -303,6 +305,43 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('finhub_unit', unit);
   }, [unit]);
+
+  // Close Smart Alerts popover on outside click / Escape, and block wheel scroll chaining to background page
+  useEffect(() => {
+    if (!showAlerts) return;
+    const onPointerDown = (e) => {
+      if (alertsContainerRef.current && !alertsContainerRef.current.contains(e.target)) {
+        setShowAlerts(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowAlerts(false);
+    };
+    const panel = alertsPanelRef.current;
+    const onWheel = (e) => {
+      if (!panel) return;
+      let el = e.target;
+      while (el && el !== panel.parentElement) {
+        if (el.scrollHeight > el.clientHeight + 1) {
+          const atTop = el.scrollTop <= 0 && e.deltaY < 0;
+          const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1 && e.deltaY > 0;
+          if (!atTop && !atBottom) return;
+        }
+        el = el.parentElement;
+      }
+      e.preventDefault();
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown, { passive: true });
+    document.addEventListener('keydown', onKeyDown);
+    if (panel) panel.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      if (panel) panel.removeEventListener('wheel', onWheel);
+    };
+  }, [showAlerts]);
 
   const loadData = async (tokenToUse = authToken, customUrl = apiUrl, forceSync = false) => {
     if (!tokenToUse) return false;
@@ -980,7 +1019,7 @@ export default function App() {
             </button>
 
             {/* Smart Alerts Bell */}
-            <div className="relative">
+            <div ref={alertsContainerRef} className="relative">
               <button
                 onClick={() => setShowAlerts((s) => !s)}
                 className="p-2 rounded-xl border relative transition"
@@ -1000,7 +1039,8 @@ export default function App() {
 
               {showAlerts && (
                 <div
-                  className="absolute right-0 mt-2 w-96 max-w-[92vw] max-h-[80vh] overflow-y-auto rounded-2xl p-3 border shadow-2xl z-50 space-y-2"
+                  ref={alertsPanelRef}
+                  className="absolute right-0 mt-2 w-96 max-w-[92vw] max-h-[80vh] overflow-y-auto overscroll-contain rounded-2xl p-3 border shadow-2xl z-50 space-y-2"
                   style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)' }}
                 >
                   <div className="flex items-center justify-between px-1 pb-1 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -1053,7 +1093,7 @@ export default function App() {
                           <span>入帳 <b style={{ color: 'var(--up)' }}>+{fmtMoney(next4DaysCashflow.totalIn, { unit: 'full', privacy })}</b></span>
                           <span>支出 <b style={{ color: 'var(--down)' }}>-{fmtMoney(next4DaysCashflow.totalOut, { unit: 'full', privacy })}</b></span>
                         </div>
-                        <div className="space-y-1 pt-1 border-t max-h-40 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <div className="space-y-1 pt-1 border-t max-h-40 overflow-y-auto overscroll-contain" style={{ borderColor: 'var(--border-subtle)' }}>
                           {next4DaysCashflow.items.map((it, idx) => (
                             <div key={idx} className="flex items-center justify-between gap-2 text-[11px]">
                               <div className="min-w-0 truncate">
@@ -1125,7 +1165,7 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <div className="space-y-1 pt-1 border-t max-h-40 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <div className="space-y-1 pt-1 border-t max-h-40 overflow-y-auto overscroll-contain" style={{ borderColor: 'var(--border-subtle)' }}>
                           {upcomingDividends.items.map((it, idx) => (
                             <div key={`${it.kind}-${it.date}-${it.code}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
                               <div className="min-w-0 truncate flex items-center gap-1">
