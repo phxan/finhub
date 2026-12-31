@@ -15,9 +15,9 @@ export default function DeltaAttributionModal({ open, onClose, latest, previous,
   const maxAbs = Math.max(...rows.map((r) => Math.abs(r.val)), 1);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overscroll-contain" onClick={onClose}>
       <div
-        className="w-full max-w-lg rounded-2xl p-6 relative border shadow-2xl"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain rounded-2xl p-6 relative border shadow-2xl"
         style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >

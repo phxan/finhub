@@ -63,9 +63,9 @@ export default function StressTestModal({ open, onClose, latest, taiexMeta, unit
   const cashAvail = latest?.cash || 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overscroll-contain" onClick={onClose}>
       <div
-        className="w-full max-w-2xl rounded-2xl p-6 relative max-h-[90vh] overflow-y-auto border shadow-2xl"
+        className="w-full max-w-2xl rounded-2xl p-6 relative max-h-[90vh] overflow-y-auto overscroll-contain border shadow-2xl"
         style={{ background: 'var(--bg-sidebar)', borderColor: 'var(--border-strong)' }}
         onClick={(e) => e.stopPropagation()}
       >

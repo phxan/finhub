@@ -343,6 +343,27 @@ export default function App() {
     };
   }, [showAlerts]);
 
+  // Lock background page scroll & allow Esc close whenever a fullscreen modal is open
+  useEffect(() => {
+    if (!showStressModal && !showDeltaModal) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowStressModal(false);
+        setShowDeltaModal(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showStressModal, showDeltaModal]);
+
   const loadData = async (tokenToUse = authToken, customUrl = apiUrl, forceSync = false) => {
     if (!tokenToUse) return false;
     setSyncing(true);
