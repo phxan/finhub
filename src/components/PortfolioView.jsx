@@ -18,6 +18,8 @@ export default function PortfolioView({ data, unit, privacy }) {
   const [catFilter, setCatFilter] = useState('全部');
   const [sortBy, setSortBy] = useState('marketValue');
   const [sortDir, setSortDir] = useState('desc');
+  const [brokerSortBy, setBrokerSortBy] = useState('totalMarketValue');
+  const [brokerSortDir, setBrokerSortDir] = useState('desc');
   const [coreSortBy, setCoreSortBy] = useState('marketValue');
   const [coreSortDir, setCoreSortDir] = useState('desc');
 
@@ -81,6 +83,28 @@ export default function PortfolioView({ data, unit, privacy }) {
       setCoreSortDir('desc');
     }
   };
+
+  const toggleBrokerSort = (field) => {
+    if (brokerSortBy === field) setBrokerSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    else {
+      setBrokerSortBy(field);
+      setBrokerSortDir('desc');
+    }
+  };
+
+  const sortedBrokers = useMemo(() => {
+    const list = [...brokers];
+    list.sort((a, b) => {
+      const diff = (a[brokerSortBy] ?? 0) - (b[brokerSortBy] ?? 0);
+      return brokerSortDir === 'desc' ? -diff : diff;
+    });
+    return list;
+  }, [brokers, brokerSortBy, brokerSortDir]);
+
+  const maxHoldingWeight = useMemo(() => {
+    const m = activeHoldings.reduce((mx, h) => Math.max(mx, h.weightPct || 0), 0);
+    return m > 0 ? m : 100;
+  }, [activeHoldings]);
 
   const coreOnly = useMemo(() => allocations.filter((a) => a.code !== '9999'), [allocations]);
   const sortedCore = useMemo(() => {
@@ -353,10 +377,11 @@ export default function PortfolioView({ data, unit, privacy }) {
                   <th className="py-3 px-3 font-semibold">類型</th>
                   <th className="py-3 px-3 font-semibold text-right cursor-pointer" onClick={() => toggleSort('shares')}>股數 <ArrowUpDown className="w-3 h-3 inline" /></th>
                   <th className="py-3 px-3 font-semibold text-right">均價 / 現價</th>
-                  <th className="py-3 px-3 font-semibold text-right cursor-pointer" onClick={() => toggleSort('todayPnl')}>今日損益 <ArrowUpDown className="w-3 h-3 inline" /></th>
-                  <th className="py-3 px-3 font-semibold text-right cursor-pointer" onClick={() => toggleSort('marketValue')}>庫存市值 <ArrowUpDown className="w-3 h-3 inline" /></th>
-                  <th className="py-3 px-3 font-semibold text-right cursor-pointer" onClick={() => toggleSort('cumPnl')}>累積損益 <ArrowUpDown className="w-3 h-3 inline" /></th>
-                  <th className="py-3 px-4 font-semibold text-right cursor-pointer" onClick={() => toggleSort('cumPnlPct')}>報酬率 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleSort('todayPnl')}>今日損益 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleSort('marketValue')}>庫存市值 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleSort('weightPct')}>市值佔比 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleSort('cumPnl')}>累積損益 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-4 font-semibold text-right cursor-pointer select-none" onClick={() => toggleSort('cumPnlPct')}>報酬率 <ArrowUpDown className="w-3 h-3 inline" /></th>
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -366,9 +391,6 @@ export default function PortfolioView({ data, unit, privacy }) {
                       <div className="font-bold">
                         <span className="num-mono mr-1.5" style={{ color: 'var(--accent)' }}>{h.code}</span>
                         {h.name}
-                      </div>
-                      <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                        {selectedBroker === 'ALL' ? `佔比 ${h.weightPct.toFixed(2)}%` : `佔該券商 ${h.weightPct.toFixed(2)}%`}
                       </div>
                     </td>
                     <td className="py-2.5 px-3">
@@ -386,6 +408,18 @@ export default function PortfolioView({ data, unit, privacy }) {
                       <div className="text-[10px]">{fmtPct(h.changePct, { signed: true })}</div>
                     </td>
                     <td className="py-2.5 px-3 text-right num-mono font-semibold">{fmtMoney(h.marketValue, { unit, privacy })}</td>
+                    <td className="py-2.5 px-3 text-right num-mono">
+                      <div>{h.weightPct.toFixed(2)}%</div>
+                      <div className="w-16 h-1 rounded-full overflow-hidden ml-auto mt-1" style={{ background: 'var(--bg-elevated)' }}>
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${h.weightPct > 0 ? Math.max(3, Math.min(100, (h.weightPct / maxHoldingWeight) * 100)) : 0}%`,
+                            background: 'var(--accent)',
+                          }}
+                        />
+                      </div>
+                    </td>
                     <td className="py-2.5 px-3 text-right num-mono font-bold" style={{ color: h.cumPnl >= 0 ? 'var(--up)' : 'var(--down)' }}>
                       {fmtMoney(h.cumPnl, { unit: 'full', privacy, signed: true })}
                     </td>
@@ -425,18 +459,18 @@ export default function PortfolioView({ data, unit, privacy }) {
               <thead>
                 <tr className="border-b" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)', background: 'var(--bg-elevated)' }}>
                   <th className="py-3 px-4 font-semibold">券商名稱</th>
-                  <th className="py-3 px-3 font-semibold text-right">檔數 / 張數</th>
-                  <th className="py-3 px-3 font-semibold text-right">庫存成本</th>
-                  <th className="py-3 px-3 font-semibold text-right">庫存市值</th>
-                  <th className="py-3 px-3 font-semibold text-right">市值佔比</th>
-                  <th className="py-3 px-3 font-semibold text-right">今日損益</th>
-                  <th className="py-3 px-3 font-semibold text-right">累積損益</th>
-                  <th className="py-3 px-3 font-semibold text-right">報酬率</th>
-                  <th className="py-3 px-4 font-semibold text-right">獲利 / 虧損</th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleBrokerSort('totalCount')}>檔數 / 張數 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleBrokerSort('totalCost')}>庫存成本 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleBrokerSort('totalMarketValue')}>庫存市值 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleBrokerSort('weightPct')}>市值佔比 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleBrokerSort('todayPnl')}>今日損益 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleBrokerSort('totalCumPnl')}>累積損益 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-3 font-semibold text-right cursor-pointer select-none" onClick={() => toggleBrokerSort('totalCumPnlPct')}>報酬率 <ArrowUpDown className="w-3 h-3 inline" /></th>
+                  <th className="py-3 px-4 font-semibold text-right cursor-pointer select-none" onClick={() => toggleBrokerSort('winnersCount')}>獲利 / 虧損 <ArrowUpDown className="w-3 h-3 inline" /></th>
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                {brokers.map((b) => (
+                {sortedBrokers.map((b) => (
                   <tr
                     key={b.name}
                     onClick={() => handleSelectBroker(b.name)}
