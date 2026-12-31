@@ -148,6 +148,7 @@ function normalizePayload(raw) {
       ...(raw.stockSummary || {}),
     },
     holdings,
+    brokerHoldings: raw.brokerHoldings || { brokers: [], positions: [] },
     allocations,
     bankAccounts: raw.bankAccounts || [],
     debtItems: raw.debtItems || [],
