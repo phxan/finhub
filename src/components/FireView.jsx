@@ -31,7 +31,10 @@ export default function FireView({ data, unit, privacy }) {
     return map;
   }, [futureExpenses]);
 
-  // Compounding projection 2026 - 2041 (with user age from birthDate)
+  // Dynamic 16-year compounding projection starting from current year (with user age from birthDate)
+  const startYear = new Date().getFullYear();
+  const endYear = startYear + 15;
+  const retireYear = Number(String(pension?.retireDate || '2044-07-22').slice(0, 4)) || 2044;
   const birthYear = Number(String(pension?.birthDate || '1984-07-22').slice(0, 4)) || 1984;
   const projection = useMemo(() => {
     const rows = [];
@@ -41,7 +44,7 @@ export default function FireView({ data, unit, privacy }) {
     const r = simYield / 100;
     let lastKnownExp = latest.monthlyExpense || 162172;
 
-    for (let y = 2026; y <= 2041; y++) {
+    for (let y = startYear; y <= endYear; y++) {
       if (expByYear[String(y)]) lastKnownExp = expByYear[String(y)];
       const annualDiv = Math.round(portfolio * r);
       const monthlyDiv = Math.round(annualDiv / 12);
@@ -155,7 +158,7 @@ export default function FireView({ data, unit, privacy }) {
           <div>
             <div className="text-sm font-bold flex items-center gap-1.5">
               <Flame className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              核心資產複利與 FIRE 成長模擬 (2026–2041)
+              核心資產複利與 FIRE 成長模擬 ({startYear}–{endYear})
             </div>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
               預設採目前全戶殖利率 ({rawYield.toFixed(2)}%) 打 8 折（{defaultYield.toFixed(2)}%）保守推估，可自由拉動調整
@@ -399,12 +402,12 @@ export default function FireView({ data, unit, privacy }) {
           </div>
         </div>
 
-        {/* 2026-2044 Financial Events Timeline */}
+        {/* Dynamic Financial Events Timeline */}
         <div className="fin-card rounded-2xl p-5 lg:col-span-7">
           <div className="flex items-center justify-between mb-3">
             <div className="text-sm font-bold flex items-center gap-1.5">
               <CalendarCheck className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              重大財務事件時間軸 (2026–2044)
+              重大財務事件時間軸 ({startYear}–{retireYear})
             </div>
             <a
               href="https://docs.google.com/spreadsheets/d/1cMJl1gKe0Z9b02Mv5JRsXEn57-5wzOZmN5ZqiLuRnOc/edit"
