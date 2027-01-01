@@ -460,10 +460,12 @@ export default function App() {
       const amt = Math.round(ev.amount);
       items.push({
         date: iso,
+        accountId: ev.accountId || '',
         accountName: ev.accountName || '',
         title,
         type: ev.type === 'deposit' ? 'deposit' : 'withdraw',
         amount: amt,
+        reserved: typeof ev.reserved === 'boolean' ? ev.reserved : iso > startIso,
       });
       if (ev.type === 'deposit') {
         seenDeposits.add(`${iso}:${amt}`);
@@ -511,6 +513,29 @@ export default function App() {
     });
 
     items.sort((a, b) => a.date.localeCompare(b.date) || (a.type === 'withdraw' ? -1 : 1));
+
+    // Calculate running post-transaction account balance for each item
+    const nameToId = {};
+    (data.ledgerAccounts || []).forEach((a) => {
+      if (a.name && a.id) nameToId[a.name] = a.id;
+    });
+    const runningBal = {};
+    Object.keys(data.ledgerSummaries || {}).forEach((k) => {
+      const v = Number(data.ledgerSummaries[k]);
+      if (Number.isFinite(v)) runningBal[k] = Math.round(v);
+    });
+    items.forEach((it) => {
+      const accId = it.accountId || nameToId[it.accountName] || '';
+      if (accId && Object.prototype.hasOwnProperty.call(runningBal, accId)) {
+        if (it.reserved) {
+          runningBal[accId] += it.type === 'deposit' ? it.amount : -it.amount;
+        }
+        it.afterBalance = runningBal[accId];
+      } else {
+        it.afterBalance = null;
+      }
+    });
+
     const totalIn = items.filter((i) => i.type === 'deposit').reduce((s, i) => s + i.amount, 0);
     const totalOut = items.filter((i) => i.type === 'withdraw').reduce((s, i) => s + i.amount, 0);
     return { items, totalIn, totalOut };
@@ -1115,10 +1140,10 @@ export default function App() {
                           <span>入帳 <b style={{ color: 'var(--up)' }}>+{fmtMoney(next4DaysCashflow.totalIn, { unit: 'full', privacy })}</b></span>
                           <span>支出 <b style={{ color: 'var(--down)' }}>-{fmtMoney(next4DaysCashflow.totalOut, { unit: 'full', privacy })}</b></span>
                         </div>
-                        <div className="space-y-1 pt-1 border-t max-h-40 overflow-y-auto overscroll-contain" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <div className="space-y-1.5 pt-1 border-t max-h-48 overflow-y-auto overscroll-contain" style={{ borderColor: 'var(--border-subtle)' }}>
                           {next4DaysCashflow.items.map((it, idx) => (
-                            <div key={idx} className="flex items-center justify-between gap-2 text-[11px]">
-                              <div className="min-w-0 truncate">
+                            <div key={idx} className="flex items-start justify-between gap-2 text-[11px]">
+                              <div className="min-w-0 truncate pt-0.5">
                                 <span className="num-mono font-semibold mr-1.5" style={{ color: 'var(--text-muted)' }}>
                                   {it.date.slice(5)}
                                 </span>
@@ -1127,12 +1152,25 @@ export default function App() {
                                 </span>
                                 <span style={{ color: 'var(--text-primary)' }}>{it.title}</span>
                               </div>
-                              <span
-                                className="num-mono font-bold shrink-0"
-                                style={{ color: it.type === 'deposit' ? 'var(--up)' : 'var(--down)' }}
-                              >
-                                {it.type === 'deposit' ? '+' : '-'}{fmtMoney(it.amount, { unit: 'full', privacy })}
-                              </span>
+                              <div className="text-right shrink-0 leading-tight">
+                                <div
+                                  className="num-mono font-bold"
+                                  style={{ color: it.type === 'deposit' ? 'var(--up)' : 'var(--down)' }}
+                                >
+                                  {it.type === 'deposit' ? '+' : '-'}{fmtMoney(it.amount, { unit: 'full', privacy })}
+                                </div>
+                                {it.afterBalance !== null && it.afterBalance !== undefined && (
+                                  <div
+                                    className="num-mono text-[10px]"
+                                    style={{
+                                      color: it.afterBalance < 0 ? '#f87171' : 'var(--text-muted)',
+                                      fontWeight: it.afterBalance < 0 ? 700 : 400,
+                                    }}
+                                  >
+                                    {it.afterBalance < 0 ? '⚠️ ' : ''}餘 {fmtMoney(it.afterBalance, { unit: 'full', privacy })}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           ))}
                         </div>
