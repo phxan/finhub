@@ -7,6 +7,7 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
+  LabelList,
 } from 'recharts';
 import {
   Upload,
@@ -601,7 +602,7 @@ export default function CathayManagedPanel({ portfolio, unit, privacy, gasUrl, a
         <div className="fin-card rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-sm font-bold">歷年收益（股息＋價差）</div>
+              <div className="text-sm font-bold">歷年收益（股息、價差與合計）</div>
               <div className="text-[11px] num-mono" style={{ color: 'var(--text-muted)' }}>
                 累計股息 {fmtMoney(portfolio.totalRealizedDiv, { unit: 'full', privacy })} ｜ 累計價差 {fmtMoney(portfolio.totalRealizedGain, { unit: 'full', privacy })}
               </div>
@@ -615,7 +616,35 @@ export default function CathayManagedPanel({ portfolio, unit, privacy, gasUrl, a
               <Plus className="w-3.5 h-3.5" /> 記錄配息
             </button>
           </div>
-          <div className="overflow-x-auto max-h-[210px] overflow-y-auto">
+
+          {annualHistory.length > 0 && (
+            <div className="h-[195px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={annualHistory} margin={{ top: 20, right: 8, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                  <XAxis dataKey="year" tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} tickFormatter={(y) => `${y}年`} />
+                  <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} tickFormatter={(v) => (privacy ? '***' : `${Math.round(v / 1000)}k`)} />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                    contentStyle={{ background: 'var(--bg-sidebar)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12, color: 'var(--text-primary)' }}
+                    formatter={(v, name) => [fmtMoney(v, { unit: 'full', privacy }), name === 'dividend' ? '股息' : '價差']}
+                    labelFormatter={(y) => `${y} 年`}
+                  />
+                  <Bar dataKey="dividend" name="dividend" stackId="a" fill="#3b82f6" radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="gain" name="gain" stackId="a" fill="#ef4444" radius={[4, 4, 0, 0]}>
+                    <LabelList
+                      dataKey="total"
+                      position="top"
+                      formatter={(v) => (privacy ? '***' : v > 0 ? Number(v).toLocaleString() : '')}
+                      style={{ fontSize: 10, fill: 'var(--text-secondary)', fontWeight: 700 }}
+                    />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+
+          <div className="overflow-x-auto max-h-[160px] overflow-y-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
