@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { fmtMoney } from '../utils/format';
 import { gasPost } from '../utils/gasApi';
+import CathayManagedPanel from './CathayManagedPanel';
 
 function todayIso() {
   const d = new Date();
@@ -30,8 +31,10 @@ function ceil100(n) {
   return Math.ceil(n / 100) * 100;
 }
 
-export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToken, onManagedUpdated }) {
+export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToken, onManagedUpdated, onCathayUpdated }) {
+  const [subMode, setSubMode] = useState('bama'); // bama | an | zhi
   const mf = data.managedFunds;
+  const cm = data.cathayManaged || null;
   const portfolioYield = data.latest?.portfolioYield || mf?.config?.portfolioYield || 6.82;
 
   // Scheme B default: 全戶殖利率 × 85%
@@ -391,6 +394,77 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
 
   return (
     <div className="space-y-4">
+      {/* Portfolio Switcher: 爸媽分潤代操 / 安－國泰投資 / 直－國泰投資 */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { id: 'bama', label: '👨‍👩‍👦 爸媽分潤代操', sub: mf ? fmtMoney(totalPrincipal, { unit, privacy }) : '' },
+          {
+            id: 'an',
+            label: '🌾 安－國泰投資',
+            sub: cm?.an?.summary?.totalValueWithCash ? fmtMoney(cm.an.summary.totalValueWithCash, { unit, privacy }) : '哥哥',
+            badge: cm?.an?.harvestReady ? '可收成' : null,
+          },
+          {
+            id: 'zhi',
+            label: '🤝 直－國泰投資',
+            sub: cm?.zhi?.summary?.totalValueWithCash ? fmtMoney(cm.zhi.summary.totalValueWithCash, { unit, privacy }) : '朋友',
+          },
+        ].map((t) => {
+          const active = subMode === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setSubMode(t.id)}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 border"
+              style={{
+                background: active ? 'var(--accent)' : 'var(--bg-elevated)',
+                borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                color: active ? '#fff' : 'var(--text-primary)',
+              }}
+            >
+              <span>{t.label}</span>
+              {t.sub && (
+                <span className="num-mono text-[11px] font-semibold" style={{ opacity: active ? 0.92 : 0.7 }}>
+                  {t.sub}
+                </span>
+              )}
+              {t.badge && (
+                <span
+                  className="text-[10px] px-1.5 py-0.5 rounded-md font-bold"
+                  style={{ background: active ? 'rgba(255,255,255,0.22)' : 'rgba(16,185,129,0.2)', color: active ? '#fff' : '#34d399' }}
+                >
+                  {t.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {subMode === 'an' && (
+        <CathayManagedPanel
+          portfolio={cm?.an}
+          unit={unit}
+          privacy={privacy}
+          gasUrl={apiUrl}
+          apiToken={authToken}
+          onUpdated={onCathayUpdated}
+        />
+      )}
+
+      {subMode === 'zhi' && (
+        <CathayManagedPanel
+          portfolio={cm?.zhi}
+          unit={unit}
+          privacy={privacy}
+          gasUrl={apiUrl}
+          apiToken={authToken}
+          onUpdated={onCathayUpdated}
+        />
+      )}
+
+      {subMode === 'bama' && (
+        <>
       {/* Floating Toast */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50">
@@ -700,6 +774,8 @@ export default function ManagedFundsView({ data, unit, privacy, apiUrl, authToke
           </tbody>
         </table>
       </div>
+      </>
+      )}
     </div>
   );
 }

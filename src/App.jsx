@@ -188,6 +188,7 @@ function normalizePayload(raw) {
     ledgerSummaries: raw.ledgerSummaries || {},
     ledgerAccounts: raw.ledgerAccounts || (raw.ledger?.accounts) || [],
     managedFunds: raw.managedFunds || null,
+    cathayManaged: raw.cathayManaged || null,
     tisa: raw.tisa || null,
     pledge: raw.pledge || null,
     bills: raw.bills || null,
@@ -1363,6 +1364,9 @@ export default function App() {
               privacy={privacy}
               apiUrl={apiUrl}
               authToken={authToken}
+              onCathayUpdated={(nextCathay) =>
+                setData((prev) => (prev ? { ...prev, cathayManaged: nextCathay } : prev))
+              }
               onManagedUpdated={(nextManaged, nextUpcoming) =>
                 setData((prev) =>
                   prev
