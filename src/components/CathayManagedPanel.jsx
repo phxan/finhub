@@ -627,6 +627,7 @@ export default function CathayManagedPanel({ portfolio, unit, privacy, gasUrl, a
                   <Tooltip
                     cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
                     contentStyle={{ background: 'var(--bg-sidebar)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12, color: 'var(--text-primary)' }}
+                    itemSorter={(item) => (item.dataKey === 'gain' ? 0 : 1)}
                     formatter={(v, name) => [fmtMoney(v, { unit: 'full', privacy }), name === 'dividend' ? '股息' : '價差']}
                     labelFormatter={(y) => `${y} 年`}
                   />
@@ -658,8 +659,8 @@ export default function CathayManagedPanel({ portfolio, unit, privacy, gasUrl, a
                 {[...annualHistory].reverse().map((a) => (
                   <tr key={a.year}>
                     <td className="py-1.5 num-mono font-bold">{a.year}</td>
-                    <td className="py-1.5 text-right num-mono" style={{ color: 'var(--up)' }}>{fmtMoney(a.dividend, { unit: 'full', privacy })}</td>
-                    <td className="py-1.5 text-right num-mono" style={{ color: a.gain >= 0 ? 'var(--accent)' : 'var(--down)' }}>{fmtMoney(a.gain, { unit: 'full', privacy })}</td>
+                    <td className="py-1.5 text-right num-mono" style={{ color: 'var(--accent)' }}>{fmtMoney(a.dividend, { unit: 'full', privacy })}</td>
+                    <td className="py-1.5 text-right num-mono" style={{ color: a.gain >= 0 ? 'var(--up)' : 'var(--down)' }}>{fmtMoney(a.gain, { unit: 'full', privacy })}</td>
                     <td className="py-1.5 text-right num-mono font-bold">{fmtMoney(a.total, { unit: 'full', privacy })}</td>
                   </tr>
                 ))}
