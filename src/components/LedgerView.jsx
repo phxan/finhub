@@ -1330,7 +1330,7 @@ export default function LedgerView({ data, unit, privacy, apiUrl, authToken, foc
                                 className="text-[10px] px-1.5 py-0.5 rounded font-bold cursor-pointer"
                                 style={{ background: 'rgba(245, 158, 11, 0.18)', color: 'var(--warn)' }}
                               >
-                                初估（確認實領）
+                                {row.type === 'deposit' ? '初估（確認實領）' : '初估（確認實付）'}
                               </button>
                             )}
                             {row.status === 'confirmed' && (
