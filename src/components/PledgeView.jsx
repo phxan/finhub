@@ -157,12 +157,15 @@ export default function PledgeView({
     }
 
     (cap.loans || []).forEach((l) => {
+      const nextDue = String(l.nextDueDate || '').slice(0, 10);
       [
         { d: l.d6m, kind: '6M展延' },
         { d: l.d12m, kind: '12M展延' },
         { d: l.d18m, kind: '18M借新還舊' },
       ].forEach(({ d, kind }) => {
         if (!d) return;
+        // 若該筆借款的「下次繳息日」已推進到 d 之後（代表該期已提前繳息展延完畢），就不重複列入未來待繳月曆
+        if (nextDue && d.slice(0, 10) < nextDue) return;
         const ym = d.slice(0, 7);
         if (!map[ym]) return;
         map[ym].capInterest += l.periodInterest || 0;
