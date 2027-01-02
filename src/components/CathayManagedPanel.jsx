@@ -630,8 +630,8 @@ export default function CathayManagedPanel({ portfolio, unit, privacy, gasUrl, a
                     formatter={(v, name) => [fmtMoney(v, { unit: 'full', privacy }), name === 'dividend' ? '股息' : '價差']}
                     labelFormatter={(y) => `${y} 年`}
                   />
-                  <Bar dataKey="dividend" name="dividend" stackId="a" fill="#3b82f6" radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="gain" name="gain" stackId="a" fill="#ef4444" radius={[4, 4, 0, 0]}>
+                  <Bar dataKey="dividend" name="dividend" stackId="a" fill="var(--accent)" fillOpacity={0.92} radius={[0, 0, 4, 4]} />
+                  <Bar dataKey="gain" name="gain" stackId="a" fill="var(--up)" fillOpacity={0.92} radius={[4, 4, 0, 0]}>
                     <LabelList
                       dataKey="total"
                       position="top"
